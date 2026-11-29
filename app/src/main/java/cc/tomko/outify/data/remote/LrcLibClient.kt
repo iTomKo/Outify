@@ -13,15 +13,14 @@ import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
-import java.util.concurrent.TimeUnit
 import javax.inject.Inject
+import javax.inject.Named
 import javax.inject.Singleton
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private const val TAG = "LrcLibClient"
 private const val LRCLIB_HOST = "lrclib.net"
-private const val CALL_TIMEOUT_SECONDS = 6L
 
 /** Candidates whose duration differs more than this from the track are discarded. */
 internal const val LRCLIB_DURATION_TOLERANCE_SECONDS = 5
@@ -45,11 +44,8 @@ data class LrcLibTrack(
 @Singleton
 class LrcLibClient @Inject constructor(
     private val json: Json,
+    @Named("lyrics") private val client: OkHttpClient,
 ) {
-    private val client = OkHttpClient.Builder()
-        .callTimeout(CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-        .build()
-
     private val userAgent = "Outify/${BuildConfig.VERSION_NAME} (https://github.com/iTomKo/Outify)"
 
     suspend fun getLyrics(track: Track): List<LyricLine> = withContext(Dispatchers.IO) {

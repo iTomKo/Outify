@@ -16,6 +16,7 @@ import cc.tomko.outify.data.setting.GestureAction
 import cc.tomko.outify.data.setting.GestureSetting
 import cc.tomko.outify.data.setting.GestureTrigger
 import cc.tomko.outify.data.setting.Side
+import cc.tomko.outify.lyrics.LyricsSource
 import cc.tomko.outify.playback.model.Bitrate
 import cc.tomko.outify.playback.model.RepeatMode
 import cc.tomko.outify.ui.model.search.SearchHistoryItem
@@ -72,6 +73,7 @@ class SettingsRepository @Inject constructor(
             val SHOW_LYRICS_ALWAYS = booleanPreferencesKey("always_show_lyrics")
             val ROMANIZE_LYRICS = booleanPreferencesKey("romanize_lyrics")
             val FALLBACK_ENABLED = booleanPreferencesKey("lyrics_fallback_enabled")
+            val SOURCE = stringPreferencesKey("lyrics_source")
         }
 
         object Interface {
@@ -290,6 +292,13 @@ class SettingsRepository @Inject constructor(
         it[Keys.Lyrics.FALLBACK_ENABLED] ?: false
     }
 
+    /** Null means automatic: pick the best source that has lyrics for the current track. */
+    val preferredLyricsSource: Flow<LyricsSource?> = dataStore.data.map { prefs ->
+        prefs[Keys.Lyrics.SOURCE]?.let { name ->
+            LyricsSource.entries.firstOrNull { it.name == name }
+        }
+    }
+
     val lastTrackUri = dataStore.data.map { it[Keys.Playback.LAST_TRACK_URI] }
     val lastContextUri = dataStore.data.map { it[Keys.Playback.LAST_CONTEXT_URI] }
     val lastPositionMs = dataStore.data.map { it[Keys.Playback.LAST_POSITION_MS]?.toLongOrNull() }
@@ -448,6 +457,10 @@ class SettingsRepository @Inject constructor(
 
     suspend fun setLyricsFallbackEnabled(enabled: Boolean) {
         dataStore.edit { it[Keys.Lyrics.FALLBACK_ENABLED] = enabled }
+    }
+
+    suspend fun setPreferredLyricsSource(source: LyricsSource) {
+        dataStore.edit { it[Keys.Lyrics.SOURCE] = source.name }
     }
 
     suspend fun removeUserProfile() {

@@ -29,7 +29,9 @@ import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
 import java.time.Clock
+import java.util.concurrent.TimeUnit
 import javax.inject.Named
 import javax.inject.Singleton
 
@@ -78,6 +80,16 @@ object AppModule {
     fun provideJson(): Json {
         return json
     }
+
+    /** Shared connection pool for the external lyrics providers. */
+    @Provides
+    @Singleton
+    @Named("lyrics")
+    fun provideLyricsOkHttpClient(): OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .callTimeout(20, TimeUnit.SECONDS)
+        .build()
 
     @Provides
     @Singleton

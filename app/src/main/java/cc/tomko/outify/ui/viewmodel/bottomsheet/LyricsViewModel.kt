@@ -2,24 +2,29 @@ package cc.tomko.outify.ui.viewmodel.bottomsheet
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import cc.tomko.outify.core.model.LyricLine
 import cc.tomko.outify.core.model.PlayableAudio
 import cc.tomko.outify.core.model.Track
 import cc.tomko.outify.core.spirc.SpircWrapper
 import cc.tomko.outify.data.repository.PlayerRepository
 import cc.tomko.outify.data.repository.SettingsRepository
+import cc.tomko.outify.lyrics.Lyrics as ProviderLyrics
+import cc.tomko.outify.lyrics.LyricsSource
 import cc.tomko.outify.playback.PlaybackStateHolder
 import cc.tomko.outify.ui.viewmodel.player.positionTicks
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.WhileSubscribed
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import kotlin.time.DurationUnit
@@ -33,8 +38,24 @@ class LyricsViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
 ) : ViewModel() {
 
-    private val _lyrics = MutableStateFlow<List<LyricLine>>(emptyList())
-    val lyrics: StateFlow<List<LyricLine>> = _lyrics.asStateFlow()
+    private val _sourceStates =
+        MutableStateFlow<Map<LyricsSource, LyricsSourceState>>(emptyMap())
+    val sourceStates: StateFlow<Map<LyricsSource, LyricsSourceState>> = _sourceStates.asStateFlow()
+
+    private val preferredSource: StateFlow<LyricsSource?> =
+        settingsRepository.preferredLyricsSource
+            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** The user's pick when it is available, otherwise the best source for this track. */
+    val selectedSource: StateFlow<LyricsSource?> =
+        combine(_sourceStates, preferredSource, ::selectBestSource)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val lyrics: StateFlow<ProviderLyrics?> =
+        combine(_sourceStates, preferredSource) { states, preferred ->
+            val selected = selectBestSource(states, preferred)
+            selected?.let { (states[it] as? LyricsSourceState.Ready)?.lyrics }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val positionMs: StateFlow<Long> = playbackStateHolder.positionTicks()
         .stateIn(
@@ -52,17 +73,19 @@ class LyricsViewModel @Inject constructor(
     private val _isEpisode = MutableStateFlow(false)
     val isEpisode: StateFlow<Boolean> = _isEpisode.asStateFlow()
 
-    val hasSyncedContent: StateFlow<Boolean> = _lyrics
-        .map { it.isNotEmpty() }
+    val hasSyncedContent: StateFlow<Boolean> = lyrics
+        .map { it != null }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     val shouldRomanize = settingsRepository.romanizeLyrics
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
-    private val lyricsCache = mutableMapOf<String, List<LyricLine>>()
+    private val lyricsCache =
+        mutableMapOf<String, Map<LyricsSource, ProviderLyrics?>>()
     private var followCurrentTrack = false
     private var currentAudioObserver: Job? = null
+    private var loadJob: Job? = null
 
     val currentAudio: StateFlow<PlayableAudio?> = playbackStateHolder.state
         .map { it.currentAudio }
@@ -117,25 +140,59 @@ class LyricsViewModel @Inject constructor(
                     }
                 } else {
                     _isEpisode.value = true
-                    _lyrics.value = emptyList()
+                    clearLyrics()
                     _isCurrentTrack.value = false
                 }
             }
         }
     }
 
+    fun selectSource(source: LyricsSource) {
+        viewModelScope.launch {
+            settingsRepository.setPreferredLyricsSource(source)
+        }
+    }
+
     private fun fetchLyrics(track: Track) {
+        loadJob?.cancel()
         val trackId = track.id
-        val cached = lyricsCache[trackId]
-        if (cached != null) {
-            _lyrics.value = cached
+
+        lyricsCache[trackId]?.let { cached ->
+            _sourceStates.value = sourceStatesFrom(cached)
             return
         }
-        viewModelScope.launch {
-            val result = playerRepository.getLyrics(track)
-            _lyrics.value = result
-            lyricsCache[trackId] = result
+
+        _sourceStates.value = LyricsSource.entries.associateWith { LyricsSourceState.Loading }
+        loadJob = viewModelScope.launch {
+            coroutineScope {
+                LyricsSource.entries.forEach { source ->
+                    launch {
+                        val result = try {
+                            playerRepository.getLyricsFrom(source, track)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            e.printStackTrace()
+                            null
+                        }
+
+                        coroutineContext.ensureActive()
+                        val newState = result?.let { LyricsSourceState.Ready(it) }
+                            ?: LyricsSourceState.Unavailable
+                        _sourceStates.update { states -> states + (source to newState) }
+                    }
+                }
+            }
+
+            lyricsCache[trackId] = _sourceStates.value.mapValues { (_, state) ->
+                (state as? LyricsSourceState.Ready)?.lyrics
+            }
         }
+    }
+
+    private fun clearLyrics() {
+        loadJob?.cancel()
+        _sourceStates.value = emptyMap()
     }
 
     fun seekTo(timestampMs: Long) {
@@ -169,3 +226,24 @@ class LyricsViewModel @Inject constructor(
         }
     }
 }
+
+sealed interface LyricsSourceState {
+    data object Loading : LyricsSourceState
+    data object Unavailable : LyricsSourceState
+    data class Ready(val lyrics: ProviderLyrics) : LyricsSourceState
+}
+
+private fun selectBestSource(
+    states: Map<LyricsSource, LyricsSourceState>,
+    preferred: LyricsSource?,
+): LyricsSource? =
+    preferred?.takeIf { states[it] is LyricsSourceState.Ready }
+        ?: LyricsSource.entries.firstOrNull { states[it] is LyricsSourceState.Ready }
+
+private fun sourceStatesFrom(
+    cached: Map<LyricsSource, ProviderLyrics?>,
+): Map<LyricsSource, LyricsSourceState> =
+    LyricsSource.entries.associateWith { source ->
+        cached[source]?.let { LyricsSourceState.Ready(it) }
+            ?: LyricsSourceState.Unavailable
+    }

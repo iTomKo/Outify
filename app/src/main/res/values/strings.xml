@@ -534,6 +534,12 @@
     <string name="liked_add_to_liked">Add to liked</string>
     <string name="lyrics_synced">Synced</string>
     <string name="lyrics_static">Static</string>
+    <string name="lyrics_source_syllable">Syllable</string>
+    <string name="lyrics_source_word">Word</string>
+    <string name="lyrics_source_line">Line</string>
+    <string name="lyrics_source_picker">Lyrics source</string>
+    <string name="lyrics_source_loading">Loading…</string>
+    <string name="lyrics_source_unavailable">Not available</string>
     <string name="color_saturation">Saturation</string>
     <string name="color_lightness">Lightness</string>
     <string name="search_tracks_placeholder">Search tracks..</string>

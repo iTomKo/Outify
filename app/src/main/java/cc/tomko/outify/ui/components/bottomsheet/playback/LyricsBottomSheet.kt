@@ -13,7 +13,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +31,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
@@ -50,6 +51,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -68,6 +70,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cc.tomko.outify.core.model.LyricLine
+import cc.tomko.outify.lyrics.hasTimedSegments
+import cc.tomko.outify.lyrics.toCoreLines
 import cc.tomko.outify.ui.components.WavyMusicSlider
 import cc.tomko.outify.ui.viewmodel.bottomsheet.LyricsViewModel
 import cc.tomko.outify.utils.RomanizationUtil
@@ -85,7 +89,7 @@ fun LyricsBottomSheet(
     modifier: Modifier = Modifier,
     sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 ) {
-    val lyrics by viewModel.lyrics.collectAsState()
+    val providerLyrics by viewModel.lyrics.collectAsState()
     val positionMs by viewModel.positionMs.collectAsStateWithLifecycle()
     val isCurrentTrack by viewModel.isCurrentTrack.collectAsState()
     val isPlaying by viewModel.isPlaying.collectAsState()
@@ -94,6 +98,16 @@ fun LyricsBottomSheet(
     val isEpisode by viewModel.isEpisode.collectAsState()
     val hasSyncedContent by viewModel.hasSyncedContent.collectAsState()
     val shouldRomanize by viewModel.shouldRomanize.collectAsState()
+    val sourceStates by viewModel.sourceStates.collectAsState()
+    val selectedSource by viewModel.selectedSource.collectAsState()
+    var sourceMenuOpen by remember { mutableStateOf(false) }
+
+    val timedLyrics = remember(providerLyrics) {
+        providerLyrics?.takeIf { it.hasTimedSegments() }
+    }
+    val lineLyrics = remember(providerLyrics) {
+        providerLyrics?.toCoreLines().orEmpty()
+    }
 
     val showPlaybackControls = hasSyncedContent && isCurrentTrack
 
@@ -205,22 +219,53 @@ fun LyricsBottomSheet(
                                 label = "tabText"
                             )
 
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .clip(CircleShape)
-                                    .background(tabBgColor)
-                                    .clickable { selectedTab = index },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = text,
-                                    style = MaterialTheme.typography.bodyLarge.copy(
-                                        fontWeight = FontWeight.Bold
-                                    ),
-                                    color = tabTextColor
-                                )
+                            Box(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .clip(CircleShape)
+                                        .background(tabBgColor)
+                                        .clickable {
+                                            if (index == 0 && selectedTab == 0) {
+                                                sourceMenuOpen = true
+                                            } else {
+                                                selectedTab = index
+                                            }
+                                        },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Text(
+                                        text = text,
+                                        style = MaterialTheme.typography.bodyLarge.copy(
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        color = tabTextColor
+                                    )
+
+                                    if (index == 0) {
+                                        Icon(
+                                            imageVector = Icons.Default.ArrowDropDown,
+                                            contentDescription = stringResource(R.string.lyrics_source_picker),
+                                            tint = tabTextColor,
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                    }
+                                }
+
+                                if (index == 0) {
+                                    LyricsSourceMenu(
+                                        expanded = sourceMenuOpen,
+                                        onDismiss = { sourceMenuOpen = false },
+                                        states = sourceStates,
+                                        selected = selectedSource,
+                                        onSelect = {
+                                            viewModel.selectSource(it)
+                                            sourceMenuOpen = false
+                                        }
+                                    )
+                                }
                             }
                         }
 
@@ -255,31 +300,42 @@ fun LyricsBottomSheet(
                     Spacer(modifier = Modifier.height(8.dp))
                 }
 
-                // Content area
-                if (isEpisode) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = stringResource(R.string.lyrics_no_episodes),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = inactiveTextColor,
-                            textAlign = TextAlign.Center
+                key(selectedSource) {
+                    if (isEpisode) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = stringResource(R.string.lyrics_no_episodes),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = inactiveTextColor,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    } else if (isSynced && timedLyrics != null) {
+                        SyllableLyricsList(
+                            lyrics = timedLyrics,
+                            positionMs = positionMs,
+                            isPlaying = isPlaying,
+                            activeLineColor = activeLineColor,
+                            inactiveTextColor = inactiveTextColor,
+                            onLineClick = if (showPlaybackControls) onSeekToTimestamp else { _ -> },
+                            romanize = shouldRomanize
+                        )
+                    } else {
+                        LyricsList(
+                            lyrics = lineLyrics,
+                            currentPositionMs = positionMs,
+                            isSynced = isSynced,
+                            activeLineColor = activeLineColor,
+                            inactiveTextColor = inactiveTextColor,
+                            onLineClick = if (showPlaybackControls) onSeekToTimestamp else { _ -> },
+                            romanize = shouldRomanize
                         )
                     }
-                } else {
-                    LyricsList(
-                        lyrics = lyrics,
-                        currentPositionMs = positionMs,
-                        isSynced = isSynced,
-                        activeLineColor = activeLineColor,
-                        inactiveTextColor = inactiveTextColor,
-                        onLineClick = if (showPlaybackControls) onSeekToTimestamp else { _ -> },
-                        romanize = shouldRomanize
-                    )
                 }
             }
 
@@ -421,29 +477,11 @@ private fun LyricsList(
         -1
     }
 
-    LaunchedEffect(activeIndex, isSynced) {
-        if (!isSynced || lyrics.isEmpty()) return@LaunchedEffect
-
-        val layoutInfo = listState.layoutInfo
-        val viewportHeight = layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset
-        val visibleItem = layoutInfo.visibleItemsInfo.find { it.index == activeIndex }
-
-        if (visibleItem != null) {
-            val itemCenter = visibleItem.offset + visibleItem.size / 2
-            val viewportCenter = viewportHeight / 2
-            val delta = (itemCenter - viewportCenter).toFloat()
-
-            listState.animateScrollBy(
-                value = delta,
-                animationSpec = tween(durationMillis = 550, easing = FastOutSlowInEasing)
-            )
-        } else {
-            listState.animateScrollToItem(
-                index = activeIndex,
-                scrollOffset = -(viewportHeight / 2)
-            )
-        }
-    }
+    CenterActiveLineEffect(
+        listState = listState,
+        activeIndex = activeIndex,
+        enabled = isSynced && lyrics.isNotEmpty()
+    )
 
     LazyColumn(
         state = listState,

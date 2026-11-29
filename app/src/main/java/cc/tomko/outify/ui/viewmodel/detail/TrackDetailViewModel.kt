@@ -12,6 +12,7 @@ import cc.tomko.outify.data.dao.LikedDao
 import cc.tomko.outify.data.metadata.Metadata
 import cc.tomko.outify.data.repository.LikedRepository
 import cc.tomko.outify.data.repository.PlayerRepository
+import cc.tomko.outify.lyrics.toCoreLines
 import cc.tomko.outify.playback.PlaybackStateHolder
 import cc.tomko.outify.ui.screens.library.track.TrackUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -101,7 +102,7 @@ class TrackDetailViewModel @Inject constructor(
                 _uiState.value = TrackUiState(
                     isLoading = false,
                     track = track,
-                    lyrics = lyrics,
+                    lyrics = lyrics?.toCoreLines().orEmpty(),
                 )
             } catch (e: Exception) {
                 _uiState.value = TrackUiState(
