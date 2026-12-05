@@ -11,12 +11,32 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 
 @Serializable
+data class PlaylistCapabilities(
+    @SerialName("can_view")
+    val canView: Boolean,
+
+    @SerialName("can_administrate_permissions")
+    val canAdministratePermissions: Boolean,
+
+    @SerialName("can_edit_metadata")
+    val canEditMetadata: Boolean,
+
+    @SerialName("can_edit_items")
+    val canEditItems: Boolean,
+
+    @SerialName("can_cancel_membership")
+    val canCancelMembership: Boolean,
+)
+
+@Serializable
 data class Playlist(
     val id: String,
     val uri: String,
 
     @SerialName("owner_username")
     val ownerUsername: String,
+
+    val capabilities: PlaylistCapabilities,
 
     val revision: String,
     val length: Int, // Rust used i32
@@ -201,6 +221,3 @@ fun Playlist.toSpotifyUri(): SpotifyUri =
 
 fun Playlist.toOutifyUri(): OutifyUri =
     OutifyUri.fromUriString(uri)
-
-fun Playlist.canModify(username: String): Boolean =
-    this.attributes.isCollaborative || this.ownerUsername == username

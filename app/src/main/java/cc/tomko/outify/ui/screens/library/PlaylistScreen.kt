@@ -357,20 +357,24 @@ fun SharedTransitionScope.PlaylistScreen(
                     },
                     actionButtonContent = {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilledIconButton(onClick = {
-                                GlobalPopupController.show(
-                                    PopupSpec.ModifyPlaylist(
-                                        playlistId = playlist.id,
-                                        name = playlist.attributes.name,
-                                        description = playlist.attributes.description,
-                                        collaborative = playlist.attributes.isCollaborative,
+                            if(playlist.capabilities.canEditMetadata) {
+                                FilledIconButton(onClick = {
+                                    GlobalPopupController.show(
+                                        PopupSpec.ModifyPlaylist(
+                                            playlistId = playlist.id,
+                                            name = playlist.attributes.name,
+                                            description = playlist.attributes.description,
+                                            collaborative = playlist.attributes.isCollaborative,
+                                            canEditMetadata = playlist.capabilities.canEditMetadata,
+                                            canModifyPermissions = playlist.capabilities.canAdministratePermissions,
+                                        )
                                     )
-                                )
-                            }) {
-                                Icon(
-                                    imageVector = Icons.Default.Edit,
-                                    contentDescription = stringResource(R.string.playlist_edit)
-                                )
+                                }) {
+                                    Icon(
+                                        imageVector = Icons.Default.Edit,
+                                        contentDescription = stringResource(R.string.playlist_edit)
+                                    )
+                                }
                             }
                             FilledIconButton(onClick = { viewModel.toggleSave() }) {
                                 Icon(

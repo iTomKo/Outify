@@ -1,8 +1,5 @@
 use librespot_metadata::playlist::{
-    attribute::{PlaylistAttributes, PlaylistItemAttributes},
-    diff::PlaylistDiff,
-    item::PlaylistItem,
-    operation::PlaylistOperation,
+    attribute::{PlaylistAttributes, PlaylistItemAttributes}, diff::PlaylistDiff, item::PlaylistItem, operation::PlaylistOperation, permission::Capabilities,
 };
 use librespot_metadata::{Playlist, playlist::operation::PlaylistOperationKind};
 use serde::Serialize;
@@ -16,12 +13,22 @@ pub struct PlaylistJson {
     id: String,
     uri: String,
     owner_username: String,
+    capabilities: PlaylistCapabilitiesJson,
     revision: String,
     length: i32,
     attributes: PlaylistAttributesJson,
     contents: Vec<PlaylistItemJson>,
     timestamp: i64,
     diff: Option<PlaylistDiffJson>,
+}
+
+#[derive(Serialize)]
+pub struct PlaylistCapabilitiesJson {
+    can_view: bool,
+    can_administrate_permissions: bool,
+    can_edit_metadata: bool,
+    can_edit_items: bool,
+    can_cancel_membership: bool,
 }
 
 // Serializable PlaylistAttributes object
@@ -161,6 +168,7 @@ impl From<&Playlist> for PlaylistJson {
             id: playlist.id.to_id(),
             uri: playlist.id.to_uri(),
             owner_username: playlist.owner_username.clone(),
+            capabilities: PlaylistCapabilitiesJson::from(&playlist.capabilities),
             revision: playlist
                 .revision
                 .clone()
@@ -177,6 +185,18 @@ impl From<&Playlist> for PlaylistJson {
                 .collect(),
             timestamp: playlist.timestamp.unix_timestamp(),
             diff: playlist.diff.as_ref().map(|d| PlaylistDiffJson::from(d)),
+        }
+    }
+}
+
+impl From<&Capabilities> for PlaylistCapabilitiesJson {
+    fn from(capabilities: &Capabilities) -> Self {
+        Self {
+            can_view: capabilities.can_view,
+            can_edit_items: capabilities.can_edit_items,
+            can_edit_metadata: capabilities.can_edit_metadata,
+            can_cancel_membership: capabilities.can_cancel_membership,
+            can_administrate_permissions: capabilities.can_administrate_permissions,
         }
     }
 }

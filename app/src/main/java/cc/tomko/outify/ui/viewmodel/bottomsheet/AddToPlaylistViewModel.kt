@@ -9,6 +9,8 @@ import cc.tomko.outify.core.model.Track
 import cc.tomko.outify.core.model.getCover
 import cc.tomko.outify.data.dao.PlaylistDao
 import cc.tomko.outify.data.database.playlist.PlaylistItemEntity
+import cc.tomko.outify.data.database.playlist.canEditItems
+import cc.tomko.outify.data.database.playlist.canEditMetadata
 import cc.tomko.outify.data.database.playlist.canModify
 import cc.tomko.outify.data.database.playlist.toDomain
 import cc.tomko.outify.data.metadata.Metadata
@@ -45,7 +47,7 @@ class AddToPlaylistViewModel @Inject constructor(
     private val playlistsWithArtwork = playlistDao.getPlaylistsWithItemsFlow()
         .combine(usernameFlow) { playlists, username ->
             playlists
-                .filter { it.canModify(username) }
+                .filter { it.canEditItems() }
                 .map { entity ->
                     val playlist = entity.toDomain()
                     val artwork = playlist.getCover(metadata, CoverSize.MEDIUM)

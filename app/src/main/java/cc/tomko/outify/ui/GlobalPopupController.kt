@@ -101,6 +101,8 @@ sealed class PopupSpec(
         val description: String = "",
         val public: Boolean = true,
         val collaborative: Boolean = false,
+        val canEditMetadata: Boolean = false,
+        val canModifyPermissions: Boolean = false,
     ) : PopupSpec(id)
 
     data class PlaybackDevices(

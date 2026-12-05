@@ -8,6 +8,7 @@ import cc.tomko.outify.core.model.PlaylistItem
 import cc.tomko.outify.data.dao.PlaylistDao
 import cc.tomko.outify.data.database.AppDatabase
 import cc.tomko.outify.data.database.PlaylistEntity
+import cc.tomko.outify.data.database.Converters
 import cc.tomko.outify.data.database.playlist.PlaylistItemEntity
 import cc.tomko.outify.data.database.playlist.PlaylistWithItems
 import cc.tomko.outify.data.database.playlist.toDomain
@@ -83,7 +84,11 @@ class PlaylistMetadataHelper @Inject constructor(
             val remoteRevision = remotePlaylist.revision
 
             if (storedRevision == remoteRevision) {
-                return@coroutineScope cached.toDomain()
+                // Revision unchanged, but capabilities might have changed.
+                // Persist remote to refresh capabilities, then return updated.
+                withContext(Dispatchers.IO) { persistPlaylist(remotePlaylist) }
+                val updated = withContext(Dispatchers.IO) { playlistDao.getPlaylistWithItems(playlistId) }
+                return@coroutineScope updated?.toDomain()
             }
 
             val diff = remotePlaylist.diff
@@ -154,6 +159,8 @@ class PlaylistMetadataHelper @Inject constructor(
         val playlistId = playlist.uri.substringAfterLast(":")
         val now = System.currentTimeMillis()
 
+        val capabilitiesJson = Converters.json.encodeToString(playlist.capabilities)
+
         val playlistEntity = PlaylistEntity(
             id = playlistId,
             uri = playlist.uri,
@@ -165,6 +172,7 @@ class PlaylistMetadataHelper @Inject constructor(
             isCollaborative = playlist.attributes.isCollaborative,
             isDeletedByOwner = playlist.attributes.isDeletedByOwner,
             timestamp = now,
+            capabilitiesJson = capabilitiesJson,
         )
 
         val itemEntities = playlist.contents.mapIndexed { index, item ->
@@ -297,6 +305,8 @@ class PlaylistMetadataHelper @Inject constructor(
             entity.copy(position = idx)
         }
 
+        val capabilitiesJson = Converters.json.encodeToString(remoteFull.capabilities)
+
         val updatedPlaylistEntity = PlaylistEntity(
             id = playlistId,
             uri = remoteFull.uri,
@@ -307,7 +317,8 @@ class PlaylistMetadataHelper @Inject constructor(
             pictureId = remoteFull.attributes.pictureId,
             isCollaborative = remoteFull.attributes.isCollaborative,
             isDeletedByOwner = remoteFull.attributes.isDeletedByOwner,
-            timestamp = now
+            timestamp = now,
+            capabilitiesJson = capabilitiesJson,
         )
 
         db.withTransaction {

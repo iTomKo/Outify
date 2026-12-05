@@ -263,6 +263,8 @@ fun GlobalPopupHost(
                     initialDescription = popup.description,
                     initialPublic = popup.public,
                     initialCollaborative = popup.collaborative,
+                    canEditMetadata = popup.canEditMetadata,
+                    canModifyPermissions = popup.canModifyPermissions,
                 )
             }
 

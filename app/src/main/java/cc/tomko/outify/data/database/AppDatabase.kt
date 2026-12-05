@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import cc.tomko.outify.data.dao.AlbumArtistDao
@@ -52,9 +53,10 @@ import cc.tomko.outify.data.database.track.PlaylistTrackEntity
         EpisodeEntity::class,
         ShowEpisodeCrossRef::class,
     ],
-    version = 25,
+    version = 26,
     exportSchema = false
 )
+@TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun trackDao(): TrackDao
     abstract fun trackFileDao(): TrackFileDao
@@ -252,6 +254,12 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_25_26 = object : Migration(25, 26) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE playlists ADD COLUMN capabilitiesJson TEXT")
+            }
+        }
+
         internal val COLLECTION_SESSION_CALLBACK = object : Callback() {
             override fun onOpen(db: SupportSQLiteDatabase) {
                 // Process-local leases never survive a process restart.
@@ -276,6 +284,7 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_22_23,
                         MIGRATION_23_24,
                         MIGRATION_24_25,
+                        MIGRATION_25_26,
                     )
                     .addCallback(COLLECTION_SESSION_CALLBACK)
                     .build()

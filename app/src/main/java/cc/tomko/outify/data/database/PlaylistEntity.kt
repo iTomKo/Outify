@@ -2,6 +2,7 @@ package cc.tomko.outify.data.database
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import cc.tomko.outify.core.model.PlaylistCapabilities
 
 @Entity(tableName = "playlists")
 data class PlaylistEntity(
@@ -16,7 +17,11 @@ data class PlaylistEntity(
     val isCollaborative: Boolean,
     val isDeletedByOwner: Boolean,
     val timestamp: Long,
-)
+    val capabilitiesJson: String? = null,
+) {
+    val capabilities: PlaylistCapabilities?
+        get() = capabilitiesJson?.let { Converters.json.decodeFromString<PlaylistCapabilities>(it) }
+}
 
 fun PlaylistEntity.canModify(username: String): Boolean =
     this.isCollaborative || this.ownerUsername == username
