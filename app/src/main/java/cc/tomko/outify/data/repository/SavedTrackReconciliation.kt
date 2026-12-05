@@ -30,6 +30,7 @@ internal fun reconcileSavedTracks(
     return SavedTrackReconciliation(
         upserts = rows.filter { existing[it.trackId] != it },
         removedIds = existing.keys.filterNot(remoteIds::contains),
-        addedUris = remote.filter { it.uri.removePrefix("spotify:track:") !in existing }.map { it.uri },
+        addedUris = remote.filter { it.uri.removePrefix("spotify:track:") !in existing }
+            .map { it.uri },
     )
 }

@@ -83,7 +83,6 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import cc.tomko.outify.ALBUM_COVER_URL
-import cc.tomko.outify.fabBottomPadding
 import cc.tomko.outify.R
 import cc.tomko.outify.ScreenBottomPadding
 import cc.tomko.outify.core.EpisodeDetails
@@ -92,14 +91,15 @@ import cc.tomko.outify.core.model.getCover
 import cc.tomko.outify.core.model.toOutifyUri
 import cc.tomko.outify.core.model.toPlayableAudio
 import cc.tomko.outify.core.model.toSpotifyUri
+import cc.tomko.outify.fabBottomPadding
 import cc.tomko.outify.ui.GlobalPopupController
 import cc.tomko.outify.ui.PopupSpec
 import cc.tomko.outify.ui.components.SkeletonTrackRow
 import cc.tomko.outify.ui.components.navigation.Route
-import cc.tomko.outify.ui.components.navigation.popKeepingRoot
 import cc.tomko.outify.ui.components.navigation.Route.ArtistScreen
 import cc.tomko.outify.ui.components.navigation.Route.PlaylistScreen
 import cc.tomko.outify.ui.components.navigation.Route.TrackScreen
+import cc.tomko.outify.ui.components.navigation.popKeepingRoot
 import cc.tomko.outify.ui.components.rows.AlbumRow
 import cc.tomko.outify.ui.components.rows.ArtistRow
 import cc.tomko.outify.ui.components.rows.PlaylistRow
@@ -922,7 +922,10 @@ fun MaterialSearchBar(
                 onExpandedChange = { /* no-op: keep collapsed so results render below */ },
                 placeholder = { Text(text = placeholderText) },
                 leadingIcon = {
-                    Icon(imageVector = Icons.Default.Search, contentDescription = stringResource(R.string.search))
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = stringResource(R.string.search)
+                    )
                 },
                 trailingIcon = {
                     if (isLoading) {

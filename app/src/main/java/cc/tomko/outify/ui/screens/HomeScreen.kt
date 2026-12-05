@@ -116,15 +116,27 @@ fun SharedTransitionScope.HomeScreen(
         PullToRefreshBox(
             isRefreshing = state.refreshing && state.hasContent,
             onRefresh = viewModel::refresh,
-            modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = padding.calculateTopPadding()),
         ) {
-            LazyColumn(contentPadding = PaddingValues(bottom = ScreenBottomPadding + 24.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp), modifier = Modifier.fillMaxSize()) {
+            LazyColumn(
+                contentPadding = PaddingValues(bottom = ScreenBottomPadding + 24.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp), modifier = Modifier.fillMaxSize()
+            ) {
                 item(key = "header") {
-                    HomeHeader(username, avatar, { backStack.add(Route.SettingsScreen) }, { backStack.add(Route.SettingsScreen) })
+                    HomeHeader(
+                        username,
+                        avatar,
+                        { backStack.add(Route.SettingsScreen) },
+                        { backStack.add(Route.SettingsScreen) })
                 }
                 item(key = "jam") {
-                    HomeJamCard(jam = jam, onClick = onShowJam, modifier = Modifier.padding(horizontal = 24.dp))
+                    HomeJamCard(
+                        jam = jam,
+                        onClick = onShowJam,
+                        modifier = Modifier.padding(horizontal = 24.dp)
+                    )
                 }
                 when {
                     state.lease == null -> item(key = "login") {
@@ -135,13 +147,23 @@ fun SharedTransitionScope.HomeScreen(
                             onClick = { if (loggedIn) viewModel.retry() else backStack.add(Route.SettingsScreen) },
                         )
                     }
+
                     else -> {
                         if (state.error != null || state.partial) item(key = "warning") {
-                            Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                shape = RoundedCornerShape(16.dp), modifier = Modifier.padding(horizontal = 24.dp)) {
-                                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(stringResource(if (state.hasContent) R.string.home_partial_feed else R.string.home_feed_error),
-                                        modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier.padding(horizontal = 24.dp)
+                            ) {
+                                Row(
+                                    Modifier.padding(16.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        stringResource(if (state.hasContent) R.string.home_partial_feed else R.string.home_feed_error),
+                                        modifier = Modifier.weight(1f),
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
                                     TextButton(onClick = viewModel::refresh) { Text(stringResource(R.string.common_retry)) }
                                 }
                             }
@@ -153,8 +175,17 @@ fun SharedTransitionScope.HomeScreen(
                                 state.quickPicks.forEach { item ->
                                     key(item.uri) {
                                         if (item.kind == "track") trackRow(item)
-                                        else Box(Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) {
-                                            QuickPick(item, playing && current?.uri == item.uri, { play(item) }, { open(item) })
+                                        else Box(
+                                            Modifier.padding(
+                                                horizontal = 24.dp,
+                                                vertical = 4.dp
+                                            )
+                                        ) {
+                                            QuickPick(
+                                                item,
+                                                playing && current?.uri == item.uri,
+                                                { play(item) },
+                                                { open(item) })
                                         }
                                     }
                                 }
@@ -163,8 +194,12 @@ fun SharedTransitionScope.HomeScreen(
                             Column { repeat(3) { SwipeableTrackRowConfigured(track = null) } }
                         }
                         else item(key = "quick_empty") {
-                            Text(stringResource(R.string.home_quick_picks_empty), Modifier.padding(horizontal = 24.dp),
-                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                stringResource(R.string.home_quick_picks_empty),
+                                Modifier.padding(horizontal = 24.dp),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
 
                         if (state.pickedAlbums.isNotEmpty() || state.refreshing) {
@@ -176,15 +211,30 @@ fun SharedTransitionScope.HomeScreen(
                         }
                         state.sections.forEach { section ->
                             item(key = "title-${section.id}") { SectionTitle(section.title) }
-                            item(key = "shelf-${section.id}") { HomeShelf(section.items, open, play, trackRow) }
+                            item(key = "shelf-${section.id}") {
+                                HomeShelf(
+                                    section.items,
+                                    open,
+                                    play,
+                                    trackRow
+                                )
+                            }
                         }
                         if (!state.hasContent && !state.refreshing && state.error == null) item(key = "empty") {
-                            HomeMessage(stringResource(R.string.home_feed_empty), stringResource(R.string.home_feed_empty_description),
-                                stringResource(R.string.common_retry), viewModel::refresh)
+                            HomeMessage(
+                                stringResource(R.string.home_feed_empty),
+                                stringResource(R.string.home_feed_empty_description),
+                                stringResource(R.string.common_retry),
+                                viewModel::refresh
+                            )
                         }
                         item(key = "source") {
-                            Text(stringResource(R.string.home_source_description), Modifier.padding(horizontal = 24.dp),
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                stringResource(R.string.home_source_description),
+                                Modifier.padding(horizontal = 24.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
@@ -195,41 +245,91 @@ fun SharedTransitionScope.HomeScreen(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun HomeHeader(username: String?, avatar: String?, onAccount: () -> Unit, onSettings: () -> Unit) {
+private fun HomeHeader(
+    username: String?,
+    avatar: String?,
+    onAccount: () -> Unit,
+    onSettings: () -> Unit
+) {
     val screenshot = LocalUiSettings.current.screenshotMode
-    val name = if (screenshot) stringResource(R.string.screenshot_mode_username) else username ?: stringResource(R.string.home_user_fallback)
-    Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+    val name = if (screenshot) stringResource(R.string.screenshot_mode_username) else username
+        ?: stringResource(R.string.home_user_fallback)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 24.dp, end = 16.dp, top = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.welcome_back, name), style = MaterialTheme.typography.headlineLargeEmphasized,
-                fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(stringResource(R.string.home_discovery_subtitle), style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+            Text(
+                stringResource(R.string.welcome_back, name),
+                style = MaterialTheme.typography.headlineLargeEmphasized,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                stringResource(R.string.home_discovery_subtitle),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp)
+            )
         }
         IconButton(onClick = onAccount) {
             if (screenshot) ScreenshotAvatar()
-            else if (avatar != null) SmartImage(avatar, Modifier.size(40.dp), shape = CircleShape,
-                contentDescription = stringResource(R.string.common_account))
+            else if (avatar != null) SmartImage(
+                avatar, Modifier.size(40.dp), shape = CircleShape,
+                contentDescription = stringResource(R.string.common_account)
+            )
             else Icon(Icons.Default.NoAccounts, stringResource(R.string.common_account))
         }
-        IconButton(onClick = onSettings) { Icon(Icons.Default.Settings, stringResource(R.string.common_settings)) }
+        IconButton(onClick = onSettings) {
+            Icon(
+                Icons.Default.Settings,
+                stringResource(R.string.common_settings)
+            )
+        }
     }
 }
 
 @Composable
 private fun SectionTitle(title: String) {
-    Text(title, Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+    Text(
+        title,
+        Modifier.padding(horizontal = 24.dp),
+        style = MaterialTheme.typography.titleLarge,
+        fontWeight = FontWeight.Bold
+    )
 }
 
 @Composable
 private fun QuickPick(item: HomeItem, playing: Boolean, onPlay: () -> Unit, onOpen: () -> Unit) {
-    Surface(shape = RoundedCornerShape(16.dp), color = if (playing) MaterialTheme.colorScheme.secondaryContainer
-        else MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clickable(onClick = onPlay)) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = if (playing) MaterialTheme.colorScheme.secondaryContainer
+        else MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onPlay)
+    ) {
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             HomeArtwork(item, Modifier.size(60.dp))
-            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
-                Text(item.subtitle.ifBlank { homeKind(item.kind) }, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier
+                .weight(1f)
+                .padding(horizontal = 12.dp)) {
+                Text(
+                    item.title,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Text(
+                    item.subtitle.ifBlank { homeKind(item.kind) },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
             IconButton(onClick = onOpen, modifier = Modifier.size(40.dp)) {
                 Icon(Icons.Default.MoreHoriz, stringResource(R.string.home_open_item, item.title))
@@ -247,22 +347,48 @@ private fun HomeShelf(
 ) {
     Column {
         val cards = items.filter { it.kind != "track" }
-        if (cards.isNotEmpty()) LazyRow(contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (cards.isNotEmpty()) LazyRow(
+            contentPadding = PaddingValues(horizontal = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
             items(cards, key = { it.uri }) { item ->
                 // Clip artwork only: a rounded clip around the column cuts into its bottom labels.
-                Column(Modifier.width(156.dp).clickable { onOpen(item) }) {
+                Column(Modifier
+                    .width(156.dp)
+                    .clickable { onOpen(item) }) {
                     Box {
                         HomeArtwork(item, Modifier.size(156.dp))
-                        FilledIconButton(onClick = { onPlay(item) }, modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).size(40.dp)) {
-                            Icon(Icons.Default.PlayArrow, stringResource(R.string.home_play_item, item.title))
+                        FilledIconButton(
+                            onClick = { onPlay(item) },
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(8.dp)
+                                .size(40.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.PlayArrow,
+                                stringResource(R.string.home_play_item, item.title)
+                            )
                         }
                     }
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 10.dp)) {
-                        Text(item.title, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.titleSmall)
-                        Text(item.subtitle.ifBlank { homeKind(item.kind) }, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 3.dp))
+                    Column(Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 10.dp)) {
+                        Text(
+                            item.title,
+                            minLines = 2,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            item.subtitle.ifBlank { homeKind(item.kind) },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 3.dp)
+                        )
                     }
                 }
             }
@@ -274,26 +400,49 @@ private fun HomeShelf(
 @Composable
 private fun HomeArtwork(item: HomeItem, modifier: Modifier) {
     val shape = if (item.kind == "artist") CircleShape else RoundedCornerShape(12.dp)
-    if (item.imageUrl != null) SmartImage(item.imageUrl, modifier, contentDescription = item.title, shape = shape)
-    else Box(modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
-        Icon(Icons.Default.Album, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (item.imageUrl != null) SmartImage(
+        item.imageUrl,
+        modifier,
+        contentDescription = item.title,
+        shape = shape
+    )
+    else Box(
+        modifier
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            Icons.Default.Album,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
 @Composable
-private fun homeKind(kind: String): String = stringResource(when (kind) {
-    "album" -> R.string.home_kind_album
-    "playlist" -> R.string.home_kind_playlist
-    "artist" -> R.string.home_kind_artist
-    else -> R.string.home_kind_track
-})
+private fun homeKind(kind: String): String = stringResource(
+    when (kind) {
+        "album" -> R.string.home_kind_album
+        "playlist" -> R.string.home_kind_playlist
+        "artist" -> R.string.home_kind_artist
+        else -> R.string.home_kind_track
+    }
+)
 
 @Composable
 private fun HomeSkeleton() {
-    LazyRow(contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
         items(4) {
             Column(Modifier.width(156.dp)) {
-                Surface(Modifier.size(156.dp), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {}
+                Surface(
+                    Modifier.size(156.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh
+                ) {}
                 Spacer(Modifier.height(12.dp))
                 LinearProgressIndicator(Modifier.fillMaxWidth())
             }
@@ -303,11 +452,19 @@ private fun HomeSkeleton() {
 
 @Composable
 private fun HomeMessage(title: String, message: String, action: String, onClick: () -> Unit) {
-    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+    Surface(
+        shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp)
+    ) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             Button(onClick = onClick) { Text(action) }
         }
     }

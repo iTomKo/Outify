@@ -8,12 +8,12 @@ import androidx.core.content.ContextCompat
 import androidx.media3.common.util.UnstableApi
 import cc.tomko.outify.core.RadioResult
 import cc.tomko.outify.core.SpClient
-import cc.tomko.outify.core.connect.ConnectPlaybackMonitor
 import cc.tomko.outify.core.connect.ConnectCommand
-import cc.tomko.outify.core.connect.PlaybackRoute
-import cc.tomko.outify.core.connect.playbackRoute
 import cc.tomko.outify.core.connect.ConnectPlay
+import cc.tomko.outify.core.connect.ConnectPlaybackMonitor
+import cc.tomko.outify.core.connect.PlaybackRoute
 import cc.tomko.outify.core.connect.dispatchPlaybackLoad
+import cc.tomko.outify.core.connect.playbackRoute
 import cc.tomko.outify.core.model.DevicesResponse
 import cc.tomko.outify.core.model.OutifyUri
 import cc.tomko.outify.data.repository.SavedQueueRepository
@@ -21,16 +21,16 @@ import cc.tomko.outify.data.repository.SettingsRepository
 import cc.tomko.outify.playback.PlaybackStateHolder
 import cc.tomko.outify.services.PlaybackService
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
@@ -76,7 +76,8 @@ class SpircWrapper @Inject constructor(
     init {
         connectPlayback.start(isUsableFlow)
         scope.launch {
-            playbackStateHolder.state.map { it.owner to (it.currentAudio != null) }.distinctUntilChanged()
+            playbackStateHolder.state.map { it.owner to (it.currentAudio != null) }
+                .distinctUntilChanged()
                 .collect { (_, hasAudio) ->
                     if (hasAudio) try {
                         startPlaybackService()
@@ -87,15 +88,21 @@ class SpircWrapper @Inject constructor(
         }
         scope.launch {
             connectPlayback.error.collect { error ->
-                if (error != null) android.widget.Toast.makeText(context, error, android.widget.Toast.LENGTH_LONG).show()
+                if (error != null) android.widget.Toast.makeText(
+                    context,
+                    error,
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
             }
         }
     }
 
     /** null selects the local branch; false rejects unknown/restricted ownership. */
     private fun routeRemote(action: String, value: Long? = null): Boolean? {
-        return when (val route = playbackRoute(playbackStateHolder.localPlaybackAllowed,
-            connectPlayback.snapshot.value, action, value)) {
+        return when (val route = playbackRoute(
+            playbackStateHolder.localPlaybackAllowed,
+            connectPlayback.snapshot.value, action, value
+        )) {
             PlaybackRoute.Local -> null
             PlaybackRoute.Unavailable -> false
             is PlaybackRoute.Remote -> {
@@ -105,7 +112,9 @@ class SpircWrapper @Inject constructor(
         }
     }
 
-    fun captureRemoteVolume(volume: Int): ConnectCommand? = connectPlayback.capture("volume", volume.toLong())
+    fun captureRemoteVolume(volume: Int): ConnectCommand? =
+        connectPlayback.capture("volume", volume.toLong())
+
     fun submitRemote(command: ConnectCommand): Boolean = connectPlayback.submit(command)
 
     /** Reflects a lifecycle state published by [SpircController]. */
@@ -159,7 +168,8 @@ class SpircWrapper @Inject constructor(
         val generation = playbackStateHolder.playbackIntent.state.value.generation
         val target = connectPlayback.snapshot.value?.target ?: return false
         return withContext(Dispatchers.IO) {
-            val jsonResult = spClient.getRadioForTrack(trackUri.toUriString()) ?: return@withContext false
+            val jsonResult =
+                spClient.getRadioForTrack(trackUri.toUriString()) ?: return@withContext false
             val result: RadioResult = json.decodeFromString(jsonResult)
 
             if (result.total == 0 || result.mediaItems.isEmpty()) {
@@ -172,7 +182,8 @@ class SpircWrapper @Inject constructor(
             synchronized(this@SpircWrapper) {
                 // Fetching a radio can outlive a subsequent user pause or selection.
                 if (playbackStateHolder.playbackIntent.state.value.generation != generation
-                    || connectPlayback.snapshot.value?.target != target) {
+                    || connectPlayback.snapshot.value?.target != target
+                ) {
                     return@synchronized false
                 }
                 if (shuffle) shuffleLoad(playlistUri) else load(uri, trackUri)
@@ -225,9 +236,14 @@ class SpircWrapper @Inject constructor(
     @Synchronized
     override fun load(context: OutifyUri?, playingTrackUri: OutifyUri?): Boolean {
         if (!requireReady("load")) return false
-        return dispatchPlaybackLoad(connectPlayback.snapshot.value,
-            ConnectPlay(context?.toUriString() ?: OutifyUri.Liked.toUriString(), playingTrackUri?.toUriString()),
-            connectPlayback::submit) {
+        return dispatchPlaybackLoad(
+            connectPlayback.snapshot.value,
+            ConnectPlay(
+                context?.toUriString() ?: OutifyUri.Liked.toUriString(),
+                playingTrackUri?.toUriString()
+            ),
+            connectPlayback::submit
+        ) {
             playByUser()
 
             scope.launch {
@@ -309,8 +325,11 @@ class SpircWrapper @Inject constructor(
     @Synchronized
     override fun shuffleLoad(uri: String?): Boolean {
         if (!requireReady("shuffleLoad")) return false
-        return dispatchPlaybackLoad(connectPlayback.snapshot.value,
-            ConnectPlay(uri ?: OutifyUri.Liked.toUriString(), shuffle = true), connectPlayback::submit) {
+        return dispatchPlaybackLoad(
+            connectPlayback.snapshot.value,
+            ConnectPlay(uri ?: OutifyUri.Liked.toUriString(), shuffle = true),
+            connectPlayback::submit
+        ) {
             playByUser()
 
             scope.launch {

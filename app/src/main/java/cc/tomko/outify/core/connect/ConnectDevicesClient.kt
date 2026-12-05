@@ -19,13 +19,15 @@ class NativeConnectDevicesClient @Inject constructor(
     private val json: Json,
 ) : ConnectDevicesClient {
     override suspend fun devices(): DevicesResponse = withContext(Dispatchers.IO) {
-        val raw = requireNotNull(spClient.getDevices()) { "Connect device lookup returned no response" }
+        val raw =
+            requireNotNull(spClient.getDevices()) { "Connect device lookup returned no response" }
         json.decodeFromString<DevicesResponse>(raw)
     }
 
-    override suspend fun transfer(deviceId: String, expected: CollectionSession) = withContext(Dispatchers.IO) {
-        check(spClient.transferPlaybackDevice(deviceId, json.encodeToString(expected))) {
-            "Spotify Connect rejected playback transfer"
+    override suspend fun transfer(deviceId: String, expected: CollectionSession) =
+        withContext(Dispatchers.IO) {
+            check(spClient.transferPlaybackDevice(deviceId, json.encodeToString(expected))) {
+                "Spotify Connect rejected playback transfer"
+            }
         }
-    }
 }

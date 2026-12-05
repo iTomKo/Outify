@@ -98,7 +98,10 @@ fun SharedTransitionScope.ArtistLikedTracksBottomSheet(
                         .fillMaxWidth()
                         .padding(16.dp)
                 ) {
-                    Text(text = stringResource(R.string.common_error), style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = stringResource(R.string.common_error),
+                        style = MaterialTheme.typography.titleMedium
+                    )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(text = msg, color = MaterialTheme.colorScheme.error)
                 }
@@ -152,7 +155,10 @@ fun SharedTransitionScope.ArtistLikedTracksBottomSheet(
                                     style = MaterialTheme.typography.titleMedium
                                 )
                                 Text(
-                                    text = stringResource(R.string.count_liked_songs_bullet, likedTracks.size),
+                                    text = stringResource(
+                                        R.string.count_liked_songs_bullet,
+                                        likedTracks.size
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -161,10 +167,16 @@ fun SharedTransitionScope.ArtistLikedTracksBottomSheet(
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = { spirc.shuffleLoad(context.toUriString()) }) {
-                                Icon(Icons.Rounded.Shuffle, contentDescription = stringResource(R.string.common_shuffle))
+                                Icon(
+                                    Icons.Rounded.Shuffle,
+                                    contentDescription = stringResource(R.string.common_shuffle)
+                                )
                             }
                             IconButton(onClick = { spirc.load(context) }) {
-                                Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(R.string.common_play_in_order))
+                                Icon(
+                                    Icons.Rounded.PlayArrow,
+                                    contentDescription = stringResource(R.string.common_play_in_order)
+                                )
                             }
                         }
                     }

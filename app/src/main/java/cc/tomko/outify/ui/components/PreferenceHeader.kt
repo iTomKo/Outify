@@ -31,7 +31,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -143,7 +142,10 @@ private fun SettingsSectionHeader(title: String, icon: ImageVector?) {
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(44.dp)
-                    .background(MaterialTheme.colorScheme.primaryContainer, MaterialShapes.Cookie9Sided.toShape())
+                    .background(
+                        MaterialTheme.colorScheme.primaryContainer,
+                        MaterialShapes.Cookie9Sided.toShape()
+                    )
             ) {
                 Icon(
                     imageVector = icon,
@@ -166,5 +168,10 @@ internal fun segmentedShape(index: Int, count: Int): RoundedCornerShape {
     val inner = 6.dp
     val top = if (index == 0) outer else inner
     val bottom = if (index == count - 1) outer else inner
-    return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+    return RoundedCornerShape(
+        topStart = top,
+        topEnd = top,
+        bottomStart = bottom,
+        bottomEnd = bottom
+    )
 }

@@ -2,7 +2,9 @@ package cc.tomko.outify.data.repository
 
 import cc.tomko.outify.data.database.track.LikedTrackEntity
 import cc.tomko.outify.data.metadata.SavedTrack
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SavedTrackReconciliationTest {
@@ -47,12 +49,14 @@ class SavedTrackReconciliationTest {
     @Test
     fun `delta duplicates are idempotent and additions go to the top without rewriting other rows`() {
         val cached = listOf(row("a", 0.0, 10_000), row("b", 1.0, 20_000))
-        val change = applyTrackChanges(cached, listOf(
-            CollectionTrackChange(uri("a"), false),
-            CollectionTrackChange(uri("c"), false),
-            CollectionTrackChange(uri("c"), false),
-            CollectionTrackChange(uri("b"), true),
-        ), 50_000)
+        val change = applyTrackChanges(
+            cached, listOf(
+                CollectionTrackChange(uri("a"), false),
+                CollectionTrackChange(uri("c"), false),
+                CollectionTrackChange(uri("c"), false),
+                CollectionTrackChange(uri("b"), true),
+            ), 50_000
+        )
         assertEquals(listOf(row("c", -1.0, 50_000)), change.upserts)
         assertEquals(listOf("b"), change.removedIds)
         assertEquals(listOf(uri("c")), change.addedUris)
@@ -61,12 +65,14 @@ class SavedTrackReconciliationTest {
     @Test
     fun `delta order handles remove then readd and add then remove`() {
         val cached = listOf(row("a", 0.0, 10_000))
-        val change = applyTrackChanges(cached, listOf(
-            CollectionTrackChange(uri("a"), true),
-            CollectionTrackChange(uri("a"), false),
-            CollectionTrackChange(uri("b"), false),
-            CollectionTrackChange(uri("b"), true),
-        ), 50_000)
+        val change = applyTrackChanges(
+            cached, listOf(
+                CollectionTrackChange(uri("a"), true),
+                CollectionTrackChange(uri("a"), false),
+                CollectionTrackChange(uri("b"), false),
+                CollectionTrackChange(uri("b"), true),
+            ), 50_000
+        )
         assertEquals(listOf(row("a", -1.0, 50_000)), change.upserts)
         assertTrue(change.removedIds.isEmpty())
         assertEquals(listOf(uri("a")), change.addedUris)

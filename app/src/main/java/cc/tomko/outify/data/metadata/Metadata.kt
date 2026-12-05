@@ -12,11 +12,11 @@ import cc.tomko.outify.core.model.Show
 import cc.tomko.outify.core.model.Track
 import cc.tomko.outify.data.dao.LikedItemsDao
 import cc.tomko.outify.data.database.LikedItemsEntity
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -156,10 +156,12 @@ class Metadata @Inject constructor(
         decodeCollectionSnapshot(spClient.getSavedTrackCollection(), json)
     }
 
-    suspend fun getCollectionSession(): cc.tomko.outify.data.repository.CollectionSession = withContext(Dispatchers.IO) {
-        val raw = requireNotNull(spClient.getCollectionSession()) { "Collection session is unavailable" }
-        json.decodeFromString<cc.tomko.outify.data.repository.CollectionSession>(raw).validate()
-    }
+    suspend fun getCollectionSession(): cc.tomko.outify.data.repository.CollectionSession =
+        withContext(Dispatchers.IO) {
+            val raw =
+                requireNotNull(spClient.getCollectionSession()) { "Collection session is unavailable" }
+            json.decodeFromString<cc.tomko.outify.data.repository.CollectionSession>(raw).validate()
+        }
 
     suspend fun getSavedEpisodeUris(): List<String> = withContext(Dispatchers.IO) {
         try {

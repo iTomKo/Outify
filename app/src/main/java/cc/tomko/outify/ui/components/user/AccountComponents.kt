@@ -54,12 +54,14 @@ fun AccountAvatar(
                 contentDescription = stringResource(R.string.common_profile_picture),
                 modifier = Modifier.fillMaxSize()
             )
+
             isLoggedIn && !name.isNullOrBlank() -> Text(
                 text = name.first().uppercase(),
                 style = if (size >= 80.dp) MaterialTheme.typography.displaySmall
                 else MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onPrimaryContainer
             )
+
             else -> Icon(
                 imageVector = Icons.AutoMirrored.Filled.Login,
                 contentDescription = null,

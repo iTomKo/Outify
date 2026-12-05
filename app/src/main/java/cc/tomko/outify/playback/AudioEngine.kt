@@ -82,7 +82,10 @@ class AudioEngine(
                 return@Thread
             }
             val stuckMs = writeWatchdog.check() ?: continue
-            Log.w(TAG, "AudioTrack.write made no playback progress for $stuckMs ms, interrupting it")
+            Log.w(
+                TAG,
+                "AudioTrack.write made no playback progress for $stuckMs ms, interrupting it"
+            )
         }
     }, "AudioHangMonitor").apply { isDaemon = true }
 
@@ -251,7 +254,8 @@ class AudioEngine(
 
     fun resume() {
         // Start the track on the next PCM frame, never from a stale status alone.
-        if (stateHolder.localPlaybackAllowed && stateHolder.playbackIntent.canPlay) outputPaused = false
+        if (stateHolder.localPlaybackAllowed && stateHolder.playbackIntent.canPlay) outputPaused =
+            false
     }
 
     private fun resetSonic() {
@@ -397,7 +401,10 @@ class AudioEngine(
             hung = writeWatchdog.endWrite(track)
         }
         if (hung) {
-            Log.w(TAG, "AudioTrack.write hung without playback progress ($written / $size bytes), rebuilding the track")
+            Log.w(
+                TAG,
+                "AudioTrack.write hung without playback progress ($written / $size bytes), rebuilding the track"
+            )
             releaseAudioTrack()
             return false
         }

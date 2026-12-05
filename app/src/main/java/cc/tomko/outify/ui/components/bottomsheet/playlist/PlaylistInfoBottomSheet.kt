@@ -170,14 +170,20 @@ fun PlaylistInfoBottomSheet(
                         onClick = { defaultShare() },
                         modifier = Modifier.size(44.dp)
                     ) {
-                        Icon(Icons.Default.Share, contentDescription = stringResource(R.string.common_share))
+                        Icon(
+                            Icons.Default.Share,
+                            contentDescription = stringResource(R.string.common_share)
+                        )
                     }
 
                     IconButton(
                         onClick = { defaultCopy() },
                         modifier = Modifier.size(44.dp)
                     ) {
-                        Icon(Icons.Default.ContentCopy, contentDescription = stringResource(R.string.common_copy_link))
+                        Icon(
+                            Icons.Default.ContentCopy,
+                            contentDescription = stringResource(R.string.common_copy_link)
+                        )
                     }
                 }
             }

@@ -2,7 +2,6 @@ package cc.tomko.outify.ui.viewmodel.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import cc.tomko.outify.LibrespotFfi
 import cc.tomko.outify.core.spirc.SpircController
 import cc.tomko.outify.data.repository.PlaybackSettings
 import cc.tomko.outify.data.repository.SettingsRepository

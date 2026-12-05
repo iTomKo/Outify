@@ -318,7 +318,13 @@ fun CustomSpeedBottomSheet(
                 isError = textIsInvalid,
                 supportingText = {
                     if (textIsInvalid) {
-                        Text(stringResource(R.string.player_speed_range_hint, MIN_SPEED, MAX_SPEED.roundToInt()))
+                        Text(
+                            stringResource(
+                                R.string.player_speed_range_hint,
+                                MIN_SPEED,
+                                MAX_SPEED.roundToInt()
+                            )
+                        )
                     }
                 },
                 keyboardOptions = KeyboardOptions(

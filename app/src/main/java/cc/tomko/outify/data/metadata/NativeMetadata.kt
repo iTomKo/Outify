@@ -2,8 +2,8 @@ package cc.tomko.outify.data.metadata
 
 import android.util.Log
 import kotlinx.coroutines.delay
-import org.json.JSONObject
 import org.json.JSONArray
+import org.json.JSONObject
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.random.Random
@@ -72,7 +72,10 @@ class NativeMetadata @Inject constructor() {
     /** One native call for up to 500 tracks, not one request per URI. */
     fun fetchTracks(uris: List<String>): String {
         val raw = getNativeTracks(JSONArray(uris).toString())
-            ?: throw NativeOperationException("No batch metadata response", NativeError.Unknown("No batch metadata response"))
+            ?: throw NativeOperationException(
+                "No batch metadata response",
+                NativeError.Unknown("No batch metadata response")
+            )
         if (raw.trimStart().startsWith("{")) {
             val error = JSONObject(raw).getJSONObject("error")
             val nativeError = NativeError.fromJson(
@@ -81,7 +84,11 @@ class NativeMetadata @Inject constructor() {
                 if (error.isNull("retry_after_seconds")) null else error.getLong("retry_after_seconds"),
             )
             when (nativeError) {
-                is NativeError.RateLimited -> throw RateLimitException(nativeError.message, nativeError.retryAfterSeconds)
+                is NativeError.RateLimited -> throw RateLimitException(
+                    nativeError.message,
+                    nativeError.retryAfterSeconds
+                )
+
                 else -> throw NativeOperationException(nativeError.message, nativeError)
             }
         }

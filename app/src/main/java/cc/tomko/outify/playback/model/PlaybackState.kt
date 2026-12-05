@@ -1,7 +1,7 @@
 package cc.tomko.outify.playback.model
 
-import cc.tomko.outify.core.model.PlayableAudio
 import cc.tomko.outify.core.connect.ConnectTarget
+import cc.tomko.outify.core.model.PlayableAudio
 
 enum class PlaybackOwner { UNKNOWN, LOCAL, REMOTE }
 

@@ -79,7 +79,12 @@ fun InterfaceSettingScreen(
                             description = stringResource(R.string.settings_right_side_desc),
                             isChecked = showNavbarHistoryOnEnd,
                             onCheckedChange = { viewModel.setNavbarHistoryOnEnd(it) },
-                            icon = { Icon(Icons.AutoMirrored.Filled.ArrowRight, contentDescription = null) }
+                            icon = {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.ArrowRight,
+                                    contentDescription = null
+                                )
+                            }
                         )
                     }
                 }

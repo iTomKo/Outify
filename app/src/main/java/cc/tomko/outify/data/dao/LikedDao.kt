@@ -9,21 +9,27 @@ import cc.tomko.outify.data.database.EpisodeEntity
 import cc.tomko.outify.data.database.LikedTrackWithTrack
 import cc.tomko.outify.data.database.ShowEntity
 import cc.tomko.outify.data.database.TrackWithArtists
+import cc.tomko.outify.data.database.track.CollectionOwnerEntity
 import cc.tomko.outify.data.database.track.LikedEpisodeEntity
 import cc.tomko.outify.data.database.track.LikedShowEntity
 import cc.tomko.outify.data.database.track.LikedTrackEntity
-import cc.tomko.outify.data.database.track.CollectionOwnerEntity
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Singleton
 
 @Dao
 @Singleton
 interface LikedDao {
-    @Query("""SELECT trackId FROM liked_songs WHERE EXISTS(
+    @Query(
+        """SELECT trackId FROM liked_songs WHERE EXISTS(
         SELECT 1 FROM collection_owner WHERE slot = 1 AND active = 1
         AND accountId = :accountId AND sessionId = :sessionId AND generation = :generation
-    ) ORDER BY position ASC""")
-    fun observeHomeLikedIds(accountId: String, sessionId: String, generation: Long): Flow<List<String>>
+    ) ORDER BY position ASC"""
+    )
+    fun observeHomeLikedIds(
+        accountId: String,
+        sessionId: String,
+        generation: Long
+    ): Flow<List<String>>
 
     @Query("SELECT * FROM collection_owner WHERE slot = 1")
     suspend fun getCollectionOwner(): CollectionOwnerEntity?

@@ -18,7 +18,8 @@ internal fun ConnectTarget.metadataScope(): ConnectTarget = copy(trackKey = "")
 
 internal data class ConnectMetadataKey(val scope: ConnectTarget, val uri: String)
 
-internal fun ConnectPlayback.metadataKey(): ConnectMetadataKey = ConnectMetadataKey(target.metadataScope(), uri)
+internal fun ConnectPlayback.metadataKey(): ConnectMetadataKey =
+    ConnectMetadataKey(target.metadataScope(), uri)
 
 @Serializable
 data class ConnectPlayback(
@@ -43,7 +44,11 @@ data class ConnectPlayback(
 }
 
 @Serializable
-data class ConnectPlay(val contextUri: String, val trackUri: String? = null, val shuffle: Boolean? = null)
+data class ConnectPlay(
+    val contextUri: String,
+    val trackUri: String? = null,
+    val shuffle: Boolean? = null
+)
 
 @Serializable
 data class ConnectCommand(
@@ -59,14 +64,24 @@ sealed interface PlaybackRoute {
     data class Remote(val command: ConnectCommand) : PlaybackRoute
 }
 
-fun playbackRoute(localAllowed: Boolean, snapshot: ConnectPlayback?, action: String, value: Long? = null): PlaybackRoute {
+fun playbackRoute(
+    localAllowed: Boolean,
+    snapshot: ConnectPlayback?,
+    action: String,
+    value: Long? = null
+): PlaybackRoute {
     if (localAllowed && snapshot?.isLocal == true) return PlaybackRoute.Local
     if (localAllowed) return PlaybackRoute.Unavailable
-    return remoteCommand(snapshot, action, value)?.let { PlaybackRoute.Remote(it) } ?: PlaybackRoute.Unavailable
+    return remoteCommand(snapshot, action, value)?.let { PlaybackRoute.Remote(it) }
+        ?: PlaybackRoute.Unavailable
 }
 
 /** Capture the target at the gesture, before any dispatcher/debounce delay. */
-fun remoteCommand(snapshot: ConnectPlayback?, action: String, value: Long? = null): ConnectCommand? {
+fun remoteCommand(
+    snapshot: ConnectPlayback?,
+    action: String,
+    value: Long? = null
+): ConnectCommand? {
     if (snapshot?.isRemote != true || action !in snapshot.allowed) return null
     if (action == "play") return null // Requires a validated context, not a transport-only command.
     if (action == "volume" && (value == null || value !in 0L..65535L)) return null

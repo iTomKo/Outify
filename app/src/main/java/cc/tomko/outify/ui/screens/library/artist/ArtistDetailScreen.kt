@@ -346,7 +346,10 @@ fun SharedTransitionScope.ArtistDetailScreen(
                         )
 
                         Text(
-                            text = stringResource(R.string.artist_liked_song_count, likedTrackCount),
+                            text = stringResource(
+                                R.string.artist_liked_song_count,
+                                likedTrackCount
+                            ),
                             style = MaterialTheme.typography.bodyMedium
                         )
                     },
@@ -364,7 +367,9 @@ fun SharedTransitionScope.ArtistDetailScreen(
                         FilledIconButton(onClick = { viewModel.toggleSave() }) {
                             Icon(
                                 imageVector = if (isSaved) Icons.Rounded.Favorite else Icons.Filled.FavoriteBorder,
-                                contentDescription = if (isSaved) stringResource(R.string.common_unfollow) else stringResource(R.string.common_follow)
+                                contentDescription = if (isSaved) stringResource(R.string.common_unfollow) else stringResource(
+                                    R.string.common_follow
+                                )
                             )
                         }
                         FilledIconButton(onClick = {

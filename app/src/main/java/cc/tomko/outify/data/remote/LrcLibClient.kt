@@ -67,7 +67,12 @@ class LrcLibClient @Inject constructor(
     }
 
     /** `null` means the API answered 404 (no exact match). Network failures throw. */
-    private fun fetchExact(title: String, artist: String, album: String?, durationSeconds: Int): LrcLibTrack? {
+    private fun fetchExact(
+        title: String,
+        artist: String,
+        album: String?,
+        durationSeconds: Int
+    ): LrcLibTrack? {
         val url = baseUrl("api/get")
             .addQueryParameter("track_name", title)
             .addQueryParameter("artist_name", artist)

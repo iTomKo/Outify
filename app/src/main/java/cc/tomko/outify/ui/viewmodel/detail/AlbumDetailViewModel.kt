@@ -94,7 +94,11 @@ class AlbumDetailViewModel @Inject constructor(
                 val uri = _uiState.value.album?.uri ?: return@withLock
                 val wasSaved = _isSaved.value
                 val success = withContext(Dispatchers.IO) {
-                    if (wasSaved) spClient.deleteItems(arrayOf(uri)) else spClient.saveItems(arrayOf(uri))
+                    if (wasSaved) spClient.deleteItems(arrayOf(uri)) else spClient.saveItems(
+                        arrayOf(
+                            uri
+                        )
+                    )
                 }
                 if (!success) {
                     Log.w("AlbumDetailViewModel", "Could not update saved album")

@@ -79,6 +79,7 @@ fun DraggableMarquee(
                     dragging = true
                     interactionCount++
                 }
+
                 is DragInteraction.Stop, is DragInteraction.Cancel -> {
                     dragging = false
                     interactionCount++
@@ -103,7 +104,10 @@ fun DraggableMarquee(
                     scrollState.animateScrollTo(
                         target,
                         tween(
-                            durationMillis = marqueeDurationMillis(abs(target - scrollState.value), velocityPx),
+                            durationMillis = marqueeDurationMillis(
+                                abs(target - scrollState.value),
+                                velocityPx
+                            ),
                             easing = LinearEasing,
                         ),
                     )
@@ -134,14 +138,21 @@ fun DraggableMarquee(
                 blendMode = BlendMode.DstIn,
             )
             if (fadeRight) drawRect(
-                brush = Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), size.width - edge, size.width),
+                brush = Brush.horizontalGradient(
+                    listOf(Color.Black, Color.Transparent),
+                    size.width - edge,
+                    size.width
+                ),
                 topLeft = Offset(size.width - edge, 0f),
                 size = Size(edge, size.height),
                 blendMode = BlendMode.DstIn,
             )
         } else Modifier
 
-    Box(modifier.fillMaxWidth().clipToBounds().then(fade)) {
+    Box(modifier
+        .fillMaxWidth()
+        .clipToBounds()
+        .then(fade)) {
         Row(
             modifier = Modifier.horizontalScroll(scrollState, enabled = overflowing && expanded),
             content = content,

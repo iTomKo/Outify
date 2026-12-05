@@ -25,7 +25,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 const val ALBUM_COVER_URL: String = "https://i.scdn.co/image/"
@@ -94,7 +93,8 @@ class OutifyApplication : Application(), SingletonImageLoader.Factory {
         }
 
         if (!libraryLoaded) {
-            Toast.makeText(this, getString(R.string.toast_librespot_failed), Toast.LENGTH_LONG).show()
+            Toast.makeText(this, getString(R.string.toast_librespot_failed), Toast.LENGTH_LONG)
+                .show()
         }
 
         appScope.launch {

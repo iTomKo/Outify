@@ -1,7 +1,5 @@
 package cc.tomko.outify.ui.components.bottomsheet.playlist
 
-import cc.tomko.outify.R
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -45,6 +43,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import cc.tomko.outify.R
 import cc.tomko.outify.ui.notifications.InAppNotificationController
 import cc.tomko.outify.ui.viewmodel.bottomsheet.CreatePlaylistViewModel
 import kotlinx.coroutines.launch
@@ -79,7 +78,10 @@ fun CreatePlaylistBottomSheet(
             result.fold(
                 onSuccess = { id ->
                     if (isEditMode) {
-                        InAppNotificationController.show(context.getString(R.string.toast_playlist_updated), durationMillis = 2000L)
+                        InAppNotificationController.show(
+                            context.getString(R.string.toast_playlist_updated),
+                            durationMillis = 2000L
+                        )
                     }
                     onDismiss()
                     onCreated(id)
@@ -130,7 +132,9 @@ fun CreatePlaylistBottomSheet(
                 Spacer(modifier = Modifier.width(12.dp))
 
                 Text(
-                    text = if (isEditMode) stringResource(R.string.createplaylist_edit_title) else stringResource(R.string.createplaylist_create_title),
+                    text = if (isEditMode) stringResource(R.string.createplaylist_edit_title) else stringResource(
+                        R.string.createplaylist_create_title
+                    ),
                     style = MaterialTheme.typography.headlineMediumEmphasized,
                     fontWeight = FontWeight.Black,
                 )

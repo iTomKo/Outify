@@ -1,7 +1,5 @@
 package cc.tomko.outify.ui.components.bottomsheet.library
 
-import cc.tomko.outify.R
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -43,6 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import cc.tomko.outify.R
 import cc.tomko.outify.core.model.PlaylistFolder
 import cc.tomko.outify.ui.components.ColorPicker
 import kotlinx.coroutines.launch

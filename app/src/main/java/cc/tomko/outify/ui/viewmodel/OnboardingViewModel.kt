@@ -16,7 +16,6 @@ import cc.tomko.outify.data.repository.SettingsRepository
 import cc.tomko.outify.services.OAuthService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -89,7 +88,8 @@ class OnboardingViewModel @Inject constructor(
     private fun fetchProfile() {
         viewModelScope.launch {
             try {
-                val profile = withContext(Dispatchers.IO) { spClient.getCurrentUserProfile() } ?: return@launch
+                val profile = withContext(Dispatchers.IO) { spClient.getCurrentUserProfile() }
+                    ?: return@launch
                 val jsonObject = json.decodeFromString<CurrentUserProfile>(profile)
                 settingsRepository.saveUserProfile(
                     jsonObject.username,

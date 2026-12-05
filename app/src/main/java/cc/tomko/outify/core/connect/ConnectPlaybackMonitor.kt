@@ -19,10 +19,10 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -60,7 +60,8 @@ class ConnectPlaybackMonitor @Inject constructor(
                             }
                             currentCoroutineContext().ensureActive()
                             if (!ready.value || readEpoch != epoch.get() || sessions.current.value != lease
-                                || next.target.session != lease.session) {
+                                || next.target.session != lease.session
+                            ) {
                                 clear()
                             } else {
                                 holder.applyConnectPlayback(next)
@@ -76,15 +77,25 @@ class ConnectPlaybackMonitor @Inject constructor(
                 }
         }
         scope.launch {
-            hydrateConnectMetadata(snapshot, holder, resolve = { uri ->
-                withContext(Dispatchers.IO) {
-                    if (uri.startsWith("spotify:track:")) {
-                        metadata.getTrackMetadata(listOf(uri)).firstOrNull()?.toPlayableAudio()
-                    } else {
-                        metadata.getEpisodeMetadata(uri)?.toPlayableAudio()
+            hydrateConnectMetadata(
+                snapshot,
+                holder,
+                resolve = { uri ->
+                    withContext(Dispatchers.IO) {
+                        if (uri.startsWith("spotify:track:")) {
+                            metadata.getTrackMetadata(listOf(uri)).firstOrNull()?.toPlayableAudio()
+                        } else {
+                            metadata.getEpisodeMetadata(uri)?.toPlayableAudio()
+                        }
                     }
-                }
-            }, onFailure = { error -> android.util.Log.w("ConnectPlayback", "Now-playing metadata lookup failed; will retry", error) })
+                },
+                onFailure = { error ->
+                    android.util.Log.w(
+                        "ConnectPlayback",
+                        "Now-playing metadata lookup failed; will retry",
+                        error
+                    )
+                })
         }
     }
 
@@ -95,7 +106,8 @@ class ConnectPlaybackMonitor @Inject constructor(
         holder.connectUnavailable()
     }
 
-    fun capture(action: String, value: Long? = null): ConnectCommand? = remoteCommand(snapshot.value, action, value)
+    fun capture(action: String, value: Long? = null): ConnectCommand? =
+        remoteCommand(snapshot.value, action, value)
 
     /** true means queued, not confirmed. Dealer state remains authoritative. No retries. */
     fun submit(command: ConnectCommand): Boolean {
@@ -105,7 +117,8 @@ class ConnectPlaybackMonitor @Inject constructor(
         } else remoteCommand(current, command.action, command.value) != null
         if (current.target != command.target || !current.isRemote
             || sessions.current.value?.session != command.target.session
-            || !validCommand) return false
+            || !validCommand
+        ) return false
         val requestEpoch = epoch.get()
         scope.launch {
             try {

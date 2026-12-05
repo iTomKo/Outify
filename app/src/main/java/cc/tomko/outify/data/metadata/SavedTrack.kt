@@ -1,9 +1,9 @@
 package cc.tomko.outify.data.metadata
 
+import cc.tomko.outify.data.repository.CollectionSession
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import cc.tomko.outify.data.repository.CollectionSession
 
 private val TRACK_URI = Regex("spotify:track:[a-zA-Z0-9]{22}")
 
@@ -35,5 +35,6 @@ private fun validateTracks(tracks: List<SavedTrack>) {
     require(tracks.all { it.uri.matches(TRACK_URI) }) {
         "Saved collection contains an invalid track URI"
     }
-    require(tracks.map { it.uri }.distinct().size == tracks.size) { "Saved collection contains duplicate tracks" }
+    require(tracks.map { it.uri }
+        .distinct().size == tracks.size) { "Saved collection contains duplicate tracks" }
 }

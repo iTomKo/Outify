@@ -89,7 +89,11 @@ class JamInfoViewModel internal constructor(
     suspend fun join(token: String, joinMode: JamListenTarget): Boolean {
         val state = _uiState.value
         if (state.token != token || state.jam == null || state.isJoining || state.hasJoined) return false
-        if (!_uiState.compareAndSet(state, state.copy(isJoining = true, joinError = null))) return false
+        if (!_uiState.compareAndSet(
+                state,
+                state.copy(isJoining = true, joinError = null)
+            )
+        ) return false
         return try {
             val joined = joinJam(token, joinMode)
             currentCoroutineContext().ensureActive()

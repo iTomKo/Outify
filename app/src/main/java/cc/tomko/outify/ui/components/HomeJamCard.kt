@@ -43,9 +43,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cc.tomko.outify.R
-import cc.tomko.outify.data.setting.LocalUiSettings
 import cc.tomko.outify.core.jam.Jam
 import cc.tomko.outify.core.jam.JamMember
+import cc.tomko.outify.data.setting.LocalUiSettings
 
 /** Opens Jam controls; never starts a session or playback just by tapping. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -82,7 +82,12 @@ internal fun HomeJamCard(
     ) {
         if (jam != null) {
             Row(
-                modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 12.dp),
+                modifier = Modifier.padding(
+                    start = 16.dp,
+                    top = 12.dp,
+                    end = 16.dp,
+                    bottom = 12.dp
+                ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
@@ -110,7 +115,11 @@ internal fun HomeJamCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        pluralStringResource(R.plurals.jam_listeners, jam.members.size, jam.members.size),
+                        pluralStringResource(
+                            R.plurals.jam_listeners,
+                            jam.members.size,
+                            jam.members.size
+                        ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.onTertiaryContainer.copy(alpha = 0.8f),
                         maxLines = 1,
@@ -136,7 +145,12 @@ internal fun HomeJamCard(
             }
         } else {
             Row(
-                modifier = Modifier.padding(start = 20.dp, top = 20.dp, end = 24.dp, bottom = 20.dp),
+                modifier = Modifier.padding(
+                    start = 20.dp,
+                    top = 20.dp,
+                    end = 24.dp,
+                    bottom = 20.dp
+                ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {

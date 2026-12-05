@@ -108,7 +108,11 @@ fun QueueSwitcherBottomSheet(
                     )
                     if (queues.isNotEmpty()) {
                         Text(
-                            text = pluralStringResource(R.plurals.queue_count, queues.size, queues.size),
+                            text = pluralStringResource(
+                                R.plurals.queue_count,
+                                queues.size,
+                                queues.size
+                            ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -249,7 +253,11 @@ private fun SavedQueueRow(
                         MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = stringResource(R.string.queue_tracks_created, queue.trackUris.size, relativeTime(queue.createdAt)),
+                    text = stringResource(
+                        R.string.queue_tracks_created,
+                        queue.trackUris.size,
+                        relativeTime(queue.createdAt)
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

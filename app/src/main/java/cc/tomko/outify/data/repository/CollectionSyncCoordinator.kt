@@ -40,7 +40,11 @@ class CollectionSyncCoordinator internal constructor(
     private val json: Json = Json { ignoreUnknownKeys = true },
 ) {
     @Inject
-    constructor(repository: LikedRepository, metadata: Metadata, sessions: CollectionSessionState) : this(
+    constructor(
+        repository: LikedRepository,
+        metadata: Metadata,
+        sessions: CollectionSessionState
+    ) : this(
         CoroutineScope(SupervisorJob() + Dispatchers.IO),
         metadata::getCollectionSession,
         repository::activateCollectionSession,
@@ -74,9 +78,13 @@ class CollectionSyncCoordinator internal constructor(
             sessions.invalidate()
         }
         if (previous != null) scope.launch {
-            try { deactivate(previous) }
-            catch (cancelled: CancellationException) { throw cancelled }
-            catch (error: Exception) { onFailure(error) }
+            try {
+                deactivate(previous)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                onFailure(error)
+            }
         }
     }
 
@@ -220,7 +228,7 @@ class CollectionSyncCoordinator internal constructor(
         onFailure(error)
         // Retry until repaired or paused. New deltas must never bypass this dirty state.
         val backoff = if (failures <= 3) 500L * failures
-            else (5_000L shl (failures - 4).coerceAtMost(4)).coerceAtMost(60_000L)
+        else (5_000L shl (failures - 4).coerceAtMost(4)).coerceAtMost(60_000L)
         delay(backoff)
     }
 }

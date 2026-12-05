@@ -26,16 +26,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.Group
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.PartyMode
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PhoneIphone
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.QueueMusic
-import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -138,6 +134,7 @@ fun MiniPlayer(
                                 spirc.playerPrevious()
                                 Haptics.textHandleMove(context, view)
                             }
+
                             totalDragX < -horizontalThreshold -> {
                                 spirc.playerNext()
                                 Haptics.textHandleMove(context, view)
@@ -258,7 +255,8 @@ fun MiniPlayer(
                     modifier = Modifier.weight(1f)
                 ) {
                     Text(
-                        text = currentAudio?.name ?: stringResource(R.string.player_nothing_playing),
+                        text = currentAudio?.name
+                            ?: stringResource(R.string.player_nothing_playing),
                         style = MaterialTheme.typography.bodyLargeEmphasized,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
@@ -346,11 +344,14 @@ internal fun MiniPlayerDeviceButton(
     memberCount: Number,
     onClick: () -> Unit,
 ) {
-    val jamStatus = stringResource(if (isJamSession) R.string.jam_active else R.string.jam_not_in_jam)
+    val jamStatus =
+        stringResource(if (isJamSession) R.string.jam_active else R.string.jam_not_in_jam)
 
     IconButton(
         onClick = onClick,
-        modifier = Modifier.size(36.dp).semantics { stateDescription = jamStatus },
+        modifier = Modifier
+            .size(36.dp)
+            .semantics { stateDescription = jamStatus },
     ) {
         BadgedBox(
             badge = {

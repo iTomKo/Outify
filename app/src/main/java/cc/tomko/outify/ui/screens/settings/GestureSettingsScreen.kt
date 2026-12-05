@@ -83,7 +83,8 @@ fun SharedTransitionScope.GestureSettingsScreen(
                         entry {
                             val actionLabel = stringResource(gesture.action.getDisplayName())
                             val triggerLabel = stringResource(gesture.trigger.getDisplayName())
-                            val directionLabel = gesture.side?.let { stringResource(it.getDisplayName()) }
+                            val directionLabel =
+                                gesture.side?.let { stringResource(it.getDisplayName()) }
                             val description = if (gesture.enabled) {
                                 listOfNotNull(triggerLabel, directionLabel)
                                     .filter { it.isNotEmpty() }

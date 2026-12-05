@@ -14,8 +14,8 @@ import cc.tomko.outify.playback.PlaybackStateHolder
 import cc.tomko.outify.services.SyncNotificationManager
 import coil3.ImageLoader
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.Flow

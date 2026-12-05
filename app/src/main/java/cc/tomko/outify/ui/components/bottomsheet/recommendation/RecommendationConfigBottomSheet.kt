@@ -1,7 +1,5 @@
 package cc.tomko.outify.ui.components.bottomsheet.recommendation
 
-import cc.tomko.outify.R
-
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -35,6 +33,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import cc.tomko.outify.R
 import cc.tomko.outify.core.model.Track
 import cc.tomko.outify.reccobeats.RecommendationConfig
 import kotlinx.coroutines.launch

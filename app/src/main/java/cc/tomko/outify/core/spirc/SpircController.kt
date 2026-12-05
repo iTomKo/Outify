@@ -5,8 +5,8 @@ import cc.tomko.outify.core.Session
 import cc.tomko.outify.core.SessionCallback
 import cc.tomko.outify.core.jam.JamClient
 import cc.tomko.outify.core.jam.JamException
-import cc.tomko.outify.data.repository.SettingsRepository
 import cc.tomko.outify.data.repository.CollectionSyncCoordinator
+import cc.tomko.outify.data.repository.SettingsRepository
 import cc.tomko.outify.playback.PlaybackStateHolder
 import cc.tomko.outify.playback.model.getSpeed
 import kotlinx.coroutines.CancellationException
@@ -15,12 +15,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Duration.Companion.milliseconds
@@ -123,7 +123,16 @@ class SpircController @Inject constructor(
             val smartTransfer = settingsRepository.smartTransfer.first()
             Spirc.setTransferPreferences(autoTransfer, smartTransfer)
 
-            if (!Spirc.requestRestart(reason, gapless, normalise, bitrate.getSpeed(), crossfadeMillis, deviceName, autoTransfer)) {
+            if (!Spirc.requestRestart(
+                    reason,
+                    gapless,
+                    normalise,
+                    bitrate.getSpeed(),
+                    crossfadeMillis,
+                    deviceName,
+                    autoTransfer
+                )
+            ) {
                 Log.e(TAG, "restart request was rejected")
                 updateState(SpircState.Failed)
             }
@@ -250,7 +259,10 @@ class SpircController @Inject constructor(
             return
         }
         if (!transferred) {
-            Log.d(TAG, "Skipping startup transfer: disabled, unavailable, or remote playback is protected")
+            Log.d(
+                TAG,
+                "Skipping startup transfer: disabled, unavailable, or remote playback is protected"
+            )
             return
         }
         spirc.startPlaybackService()

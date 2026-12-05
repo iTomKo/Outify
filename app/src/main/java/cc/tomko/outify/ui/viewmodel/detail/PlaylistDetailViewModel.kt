@@ -82,7 +82,9 @@ class PlaylistDetailViewModel @Inject constructor(
 
             val wasSaved = _isSaved.value
             val success = withContext(Dispatchers.IO) {
-                if (wasSaved) spClient.deleteItems(arrayOf(playlistUri)) else spClient.saveItems(arrayOf(playlistUri))
+                if (wasSaved) spClient.deleteItems(arrayOf(playlistUri)) else spClient.saveItems(
+                    arrayOf(playlistUri)
+                )
             }
             if (!success) return@launch
             if (wasSaved) {

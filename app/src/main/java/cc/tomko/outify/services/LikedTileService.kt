@@ -47,7 +47,8 @@ class LikedTileService : TileService() {
             }
             qsTile.state = if (success) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                qsTile.subtitle = if (success) getString(R.string.tile_playing) else getString(R.string.common_error)
+                qsTile.subtitle =
+                    if (success) getString(R.string.tile_playing) else getString(R.string.common_error)
             }
             if (!success) {
                 Log.w("LikedTileService", "shuffleLoad returned false")

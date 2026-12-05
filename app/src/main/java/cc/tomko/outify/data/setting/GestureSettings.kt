@@ -216,7 +216,9 @@ fun buildSwipeGesturesForTrack(
                 GestureAction.ADD_TO_FAVORITE -> {
                     Icon(
                         imageVector = if (isLiked) MyIcons.BrokenHeart else Icons.Default.Favorite,
-                        contentDescription = if (isLiked) stringResource(R.string.cd_remove_from_favorite) else stringResource(R.string.cd_add_to_favorite),
+                        contentDescription = if (isLiked) stringResource(R.string.cd_remove_from_favorite) else stringResource(
+                            R.string.cd_add_to_favorite
+                        ),
                         modifier = Modifier.fillMaxSize(),
                         tint = Color.White,
                     )
@@ -385,7 +387,9 @@ fun buildSwipeGesturesForEpisode(
 
                     GestureAction.ADD_TO_FAVORITE -> Icon(
                         imageVector = if (isFavorited) MyIcons.BrokenHeart else Icons.Default.Favorite,
-                        contentDescription = if (isFavorited) stringResource(R.string.cd_remove_from_favorites) else stringResource(R.string.cd_add_to_favorites),
+                        contentDescription = if (isFavorited) stringResource(R.string.cd_remove_from_favorites) else stringResource(
+                            R.string.cd_add_to_favorites
+                        ),
                         modifier = Modifier.fillMaxSize(),
                         tint = Color.White,
                     )

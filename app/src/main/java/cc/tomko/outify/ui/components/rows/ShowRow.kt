@@ -168,7 +168,11 @@ fun ShowRow(
 
                     val episodeCount = show.episodes.size
                     Text(
-                        text = pluralStringResource(R.plurals.show_episode_count_plural, episodeCount, episodeCount),
+                        text = pluralStringResource(
+                            R.plurals.show_episode_count_plural,
+                            episodeCount,
+                            episodeCount
+                        ),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodySmall,

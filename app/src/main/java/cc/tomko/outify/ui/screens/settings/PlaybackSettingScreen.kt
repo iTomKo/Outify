@@ -11,17 +11,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeDown
-import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Cast
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Healing
 import androidx.compose.material.icons.filled.HighQuality
-import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.SkipNext
@@ -45,7 +41,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -140,7 +135,12 @@ fun PlaybackSettingScreen(
                     SwitchPreferenceEntry(
                         title = { Text(stringResource(R.string.settings_normalize)) },
                         description = stringResource(R.string.settings_normalize_desc),
-                        icon = { Icon(Icons.AutoMirrored.Filled.VolumeDown, contentDescription = null) },
+                        icon = {
+                            Icon(
+                                Icons.AutoMirrored.Filled.VolumeDown,
+                                contentDescription = null
+                            )
+                        },
                         onCheckedChange = { viewModel.setNormalizeAudio(it) },
                         isChecked = settings.normalizeAudio
                     )
@@ -218,7 +218,10 @@ fun PlaybackSettingScreen(
                 entry {
                     PreferenceEntry(
                         title = { Text(stringResource(R.string.settings_fast_forward_desc)) },
-                        description = stringResource(R.string.settings_ff_seconds, ffSeconds.roundToInt()),
+                        description = stringResource(
+                            R.string.settings_ff_seconds,
+                            ffSeconds.roundToInt()
+                        ),
                         icon = { Icon(Icons.Default.FastForward, contentDescription = null) },
                         content = {
                             Slider(

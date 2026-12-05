@@ -55,14 +55,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import javax.inject.Singleton
 
 
@@ -247,11 +247,18 @@ class PlaybackService : MediaLibraryService(),
 
         scope.launch {
             combine(
-                playbackStateHolder.state.map { Triple(it.currentAudio, it.repeatMode, it.shuffleEnabled) }.distinctUntilChanged(),
+                playbackStateHolder.state.map {
+                    Triple(
+                        it.currentAudio,
+                        it.repeatMode,
+                        it.shuffleEnabled
+                    )
+                }.distinctUntilChanged(),
                 settings.shuffleEnabled.distinctUntilChanged(),
             ) { playback, shuffle -> playback to shuffle }
                 .collect { (playback, shuffle) ->
-                    shuffleEnabled = if (playbackStateHolder.localPlaybackAllowed) shuffle else playback.third
+                    shuffleEnabled =
+                        if (playbackStateHolder.localPlaybackAllowed) shuffle else playback.third
                     updateNotification()
                 }
         }
@@ -289,7 +296,11 @@ class PlaybackService : MediaLibraryService(),
 
             val success = try {
                 withContext(Dispatchers.IO) {
-                    if (wasLiked) spClient.deleteItems(arrayOf(uri)) else spClient.saveItems(arrayOf(uri))
+                    if (wasLiked) spClient.deleteItems(arrayOf(uri)) else spClient.saveItems(
+                        arrayOf(
+                            uri
+                        )
+                    )
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "spClient failed to ${if (wasLiked) "delete" else "save"} $uri", e)
@@ -421,7 +432,12 @@ class PlaybackService : MediaLibraryService(),
 
         Toast.makeText(
             this@PlaybackService,
-            getString(R.string.player_playback_error, error.message, error.errorCode, error.cause?.message ?: ""),
+            getString(
+                R.string.player_playback_error,
+                error.message,
+                error.errorCode,
+                error.cause?.message ?: ""
+            ),
             Toast.LENGTH_LONG
         ).show()
     }

@@ -2,7 +2,9 @@ package cc.tomko.outify.data.metadata
 
 import cc.tomko.outify.data.repository.decodeCollectionChanges
 import kotlinx.serialization.json.Json
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 
 class SavedTrackTest {
@@ -12,34 +14,51 @@ class SavedTrackTest {
     @Test
     fun `collection snapshots retain their source account and native session`() {
         val snapshot = decodeCollectionSnapshot(
-            """{"session":{"accountId":"me","sessionId":"native"},"tracks":[{"uri":"$uri","added_at":123}]}""", json,
+            """{"session":{"accountId":"me","sessionId":"native"},"tracks":[{"uri":"$uri","added_at":123}]}""",
+            json,
         )
         assertEquals("me", snapshot.session.accountId)
         assertEquals("native", snapshot.session.sessionId)
         assertEquals(listOf(SavedTrack(uri, 123)), snapshot.tracks)
-        for (raw in listOf("[]", """{"tracks":[]}""", """{"session":{"accountId":"","sessionId":"native"},"tracks":[]}""")) {
+        for (raw in listOf(
+            "[]",
+            """{"tracks":[]}""",
+            """{"session":{"accountId":"","sessionId":"native"},"tracks":[]}"""
+        )) {
             try {
                 decodeCollectionSnapshot(raw, json)
                 fail("Unattributed snapshots must fail")
-            } catch (_: IllegalArgumentException) { }
+            } catch (_: IllegalArgumentException) {
+            }
         }
     }
 
     @Test
     fun `saved collection preserves original timestamps and accepts an authoritative empty list`() {
-        assertEquals(listOf(SavedTrack(uri, 1_700_000_000)), decodeSavedTracks(
-            """[{"uri":"$uri","added_at":1700000000}]""", json,
-        ))
+        assertEquals(
+            listOf(SavedTrack(uri, 1_700_000_000)), decodeSavedTracks(
+                """[{"uri":"$uri","added_at":1700000000}]""", json,
+            )
+        )
         assertTrue(decodeSavedTracks("[]", json).isEmpty())
     }
 
     @Test
     fun `absent malformed duplicate and invalid responses cannot masquerade as empty membership`() {
-        for (raw in listOf(null, "null", "", "{}", "[{}]", """[{"uri":"invalid"}]""", """[{"uri":"$uri"},{"uri":"$uri"}]""")) {
+        for (raw in listOf(
+            null,
+            "null",
+            "",
+            "{}",
+            "[{}]",
+            """[{"uri":"invalid"}]""",
+            """[{"uri":"$uri"},{"uri":"$uri"}]"""
+        )) {
             try {
                 decodeSavedTracks(raw, json)
                 fail("Expected invalid collection to fail: $raw")
-            } catch (_: IllegalArgumentException) { }
+            } catch (_: IllegalArgumentException) {
+            }
         }
     }
 
@@ -51,7 +70,8 @@ class SavedTrackTest {
             try {
                 decodeCollectionChanges(raw, json)
                 fail("Expected invalid delta to fail")
-            } catch (_: IllegalArgumentException) { }
+            } catch (_: IllegalArgumentException) {
+            }
         }
     }
 }

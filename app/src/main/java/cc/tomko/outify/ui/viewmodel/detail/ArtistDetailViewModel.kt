@@ -126,7 +126,9 @@ class ArtistDetailViewModel @Inject constructor(
                     ?: return@withLock
                 val wasSaved = _isSaved.value
                 val success = withContext(Dispatchers.IO) {
-                    if (wasSaved) spClient.deleteItems(arrayOf(artistUri)) else spClient.saveItems(arrayOf(artistUri))
+                    if (wasSaved) spClient.deleteItems(arrayOf(artistUri)) else spClient.saveItems(
+                        arrayOf(artistUri)
+                    )
                 }
                 if (!success) {
                     Log.w("ArtistDetailViewModel", "Could not update followed artist")

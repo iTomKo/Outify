@@ -22,9 +22,9 @@ import cc.tomko.outify.data.database.album.AlbumArtistEntity
 import cc.tomko.outify.data.database.album.AlbumTrackCrossRef
 import cc.tomko.outify.data.database.toDomain
 import cc.tomko.outify.data.repository.TrackRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
@@ -33,9 +33,9 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -146,24 +146,25 @@ class TrackMetadataHelper @Inject constructor(
         }.flowOn(Dispatchers.IO)
     }
 
-    private suspend fun fetchAndPersist(uris: List<String>): Map<String, TrackFull> = withContext(Dispatchers.IO) {
-        if (uris.isEmpty()) return@withContext emptyMap()
+    private suspend fun fetchAndPersist(uris: List<String>): Map<String, TrackFull> =
+        withContext(Dispatchers.IO) {
+            if (uris.isEmpty()) return@withContext emptyMap()
 
-        for (batch in uris.distinct().chunked(500)) {
-            fetchMutex.withLock {
-                // A visible-window request and a sync can ask for the same batch.
-                // Recheck after acquiring the gate instead of sending duplicates.
-                val cached = loadCached(batch)
-                val missing = batch.filterNot(cached::containsKey)
-                if (missing.isNotEmpty()) {
-                    val fetched = fetch(missing)
-                    if (fetched.isNotEmpty()) persist(fetched)
+            for (batch in uris.distinct().chunked(500)) {
+                fetchMutex.withLock {
+                    // A visible-window request and a sync can ask for the same batch.
+                    // Recheck after acquiring the gate instead of sending duplicates.
+                    val cached = loadCached(batch)
+                    val missing = batch.filterNot(cached::containsKey)
+                    if (missing.isNotEmpty()) {
+                        val fetched = fetch(missing)
+                        if (fetched.isNotEmpty()) persist(fetched)
+                    }
                 }
             }
-        }
 
-        loadCached(uris)
-    }
+            loadCached(uris)
+        }
 
     /** Sync callers need failures to propagate so the coordinator can recover/retry. */
     suspend fun cacheTracks(uris: List<String>) {
@@ -172,14 +173,15 @@ class TrackMetadataHelper @Inject constructor(
         if (missing.isNotEmpty()) fetchAndPersist(missing)
     }
 
-    private suspend fun fetch(uris: List<String>): List<Pair<String, Track>> = withContext(Dispatchers.IO) {
-        val raw = nativeMetadata.retryOnRateLimit { nativeMetadata.fetchTracks(uris) }
-        val requested = uris.toSet()
-        json.decodeFromString<List<Track>>(raw)
-            .filter { it.uri in requested }
-            .distinctBy { it.uri }
-            .map { it.uri to it }
-    }
+    private suspend fun fetch(uris: List<String>): List<Pair<String, Track>> =
+        withContext(Dispatchers.IO) {
+            val raw = nativeMetadata.retryOnRateLimit { nativeMetadata.fetchTracks(uris) }
+            val requested = uris.toSet()
+            json.decodeFromString<List<Track>>(raw)
+                .filter { it.uri in requested }
+                .distinctBy { it.uri }
+                .map { it.uri to it }
+        }
 
     private suspend fun loadCached(uris: List<String>): Map<String, TrackFull> {
         if (uris.isEmpty()) return emptyMap()

@@ -120,7 +120,8 @@ class ProfileDetailViewModel @Inject constructor(
                 try {
                     followMutex.withLock {
                         collectionSessions.ensureCurrent(lease)
-                        val following = withContext(Dispatchers.IO) { spClient.isFollowingUser(profile.uri) }
+                        val following =
+                            withContext(Dispatchers.IO) { spClient.isFollowingUser(profile.uri) }
                         collectionSessions.ensureCurrent(lease)
                         val current = _uiState.value as? ProfileUiState.Success
                         if (current?.profile?.uri == profile.uri) {

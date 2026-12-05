@@ -33,9 +33,7 @@ import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoveUp
-import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.RemoveCircle
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material3.CircularProgressIndicator
@@ -216,6 +214,7 @@ fun SharedTransitionScope.QueueBottomSheet(
                 targetIndex !in firstVisible..lastVisible -> {
                     targetIndex < firstVisible
                 }
+
                 else -> null
             }
         }
@@ -395,7 +394,8 @@ fun SharedTransitionScope.QueueBottomSheet(
                                 var rawHeaderText: String? = null
                                 var rawHeaderColor: Color = Color.Unspecified
 
-                                val showPreviousHeader = isPrevious && index == currentTrackIndex - 1
+                                val showPreviousHeader =
+                                    isPrevious && index == currentTrackIndex - 1
 
                                 if (isCurrentTrack) {
                                     rawHeaderText = stringResource(R.string.queue_now_playing)
@@ -403,7 +403,8 @@ fun SharedTransitionScope.QueueBottomSheet(
                                 } else if (isNext) {
                                     if (item.isQueue) {
                                         if (!prevIsNext || prevItem?.isQueue != true) {
-                                            rawHeaderText = stringResource(R.string.queue_next_in_queue)
+                                            rawHeaderText =
+                                                stringResource(R.string.queue_next_in_queue)
                                             rawHeaderColor = MaterialTheme.colorScheme.secondary
                                         }
                                     } else {
@@ -579,10 +580,10 @@ fun SharedTransitionScope.QueueBottomSheet(
                                                     )
                                                 )
 
-                                                val startGestures = if(isCurrentTrack) emptyList()
+                                                val startGestures = if (isCurrentTrack) emptyList()
                                                 else if (flipQueueGestures) removeFromQueueGesture else playNextGesture
 
-                                                val endGestures = if(isCurrentTrack) emptyList()
+                                                val endGestures = if (isCurrentTrack) emptyList()
                                                 else if (flipQueueGestures) playNextGesture else removeFromQueueGesture
 
                                                 if (item.audio.isEpisode()) {
@@ -669,7 +670,9 @@ fun SharedTransitionScope.QueueBottomSheet(
                         .size(40.dp)
                 ) {
                     Icon(
-                        if(scrollDirectionToCurrent ?: true) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                        if (scrollDirectionToCurrent
+                                ?: true
+                        ) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                         contentDescription = stringResource(R.string.cd_scroll_to_current)
                     )
                 }

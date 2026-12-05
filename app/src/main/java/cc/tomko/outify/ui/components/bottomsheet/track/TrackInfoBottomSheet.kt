@@ -226,14 +226,20 @@ fun TrackInfoBottomSheet(
                         onClick = { onShare?.invoke() ?: defaultShare() },
                         modifier = Modifier.size(44.dp)
                     ) {
-                        Icon(Icons.Default.Share, contentDescription = stringResource(R.string.common_share))
+                        Icon(
+                            Icons.Default.Share,
+                            contentDescription = stringResource(R.string.common_share)
+                        )
                     }
 
                     IconButton(
                         onClick = { onCopyUri?.invoke() ?: defaultCopy() },
                         modifier = Modifier.size(44.dp)
                     ) {
-                        Icon(Icons.Default.ContentCopy, contentDescription = stringResource(R.string.common_copy_link))
+                        Icon(
+                            Icons.Default.ContentCopy,
+                            contentDescription = stringResource(R.string.common_copy_link)
+                        )
                     }
                 }
             }
@@ -332,7 +338,9 @@ fun TrackInfoBottomSheet(
                 ActionCard(
                     icon = Icons.Default.Favorite,
                     title = stringResource(R.string.like),
-                    subtitle = if (likedTrackIndex != null && likedTrackIndex >= 0) stringResource(R.string.liked_in_liked_songs) else stringResource(R.string.liked_add_to_liked),
+                    subtitle = if (likedTrackIndex != null && likedTrackIndex >= 0) stringResource(R.string.liked_in_liked_songs) else stringResource(
+                        R.string.liked_add_to_liked
+                    ),
                     onClick = {
                         onToggleLike?.invoke()
                         onDismiss()

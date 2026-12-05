@@ -93,9 +93,9 @@ import cc.tomko.outify.ui.components.GlobalPopupHost
 import cc.tomko.outify.ui.components.navigation.FloatingOutifyBottomNav
 import cc.tomko.outify.ui.components.navigation.NavDestination
 import cc.tomko.outify.ui.components.navigation.NavigationRoot
-import cc.tomko.outify.ui.components.navigation.currentOr
 import cc.tomko.outify.ui.components.navigation.OutifyBottomNav
 import cc.tomko.outify.ui.components.navigation.Route
+import cc.tomko.outify.ui.components.navigation.currentOr
 import cc.tomko.outify.ui.components.player.MiniPlayer
 import cc.tomko.outify.ui.components.player.PlayerSheet
 import cc.tomko.outify.ui.components.player.PlayerSheetValue
@@ -374,7 +374,7 @@ class MainActivity : ComponentActivity() {
                                     Box(
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .padding(bottom = if(interfaceSettings.showSystemNavigationPadding) innerPadding.calculateBottomPadding() else 0.dp)
+                                            .padding(bottom = if (interfaceSettings.showSystemNavigationPadding) innerPadding.calculateBottomPadding() else 0.dp)
                                             .consumeWindowInsets(WindowInsets(bottom = innerPadding.calculateBottomPadding()))
                                     ) {
                                         val notificationPaddingBottom by animateDpAsState(
@@ -394,23 +394,32 @@ class MainActivity : ComponentActivity() {
 
                                         PredictiveBackHandler(enabled = playerSheetState.isExpanded) { progress ->
                                             val collapsedOffset =
-                                                playerSheetState.draggableState.anchors.positionOf(PlayerSheetValue.Collapsed)
+                                                playerSheetState.draggableState.anchors.positionOf(
+                                                    PlayerSheetValue.Collapsed
+                                                )
                                             var previousOffset = 0f
 
                                             try {
                                                 progress.collect { backEvent ->
-                                                    val targetOffset = backEvent.progress * collapsedOffset
+                                                    val targetOffset =
+                                                        backEvent.progress * collapsedOffset
                                                     val delta = targetOffset - previousOffset
-                                                    playerSheetState.draggableState.dispatchRawDelta(delta)
+                                                    playerSheetState.draggableState.dispatchRawDelta(
+                                                        delta
+                                                    )
                                                     previousOffset = targetOffset
                                                 }
 
                                                 scope.launch {
-                                                    playerSheetState.draggableState.animateTo(PlayerSheetValue.Collapsed)
+                                                    playerSheetState.draggableState.animateTo(
+                                                        PlayerSheetValue.Collapsed
+                                                    )
                                                 }
                                             } catch (e: CancellationException) {
                                                 scope.launch {
-                                                    playerSheetState.draggableState.animateTo(PlayerSheetValue.Expanded)
+                                                    playerSheetState.draggableState.animateTo(
+                                                        PlayerSheetValue.Expanded
+                                                    )
                                                 }
                                             }
                                         }
@@ -743,6 +752,7 @@ class MainActivity : ComponentActivity() {
                         GlobalPopupController.show(PopupSpec.JamJoin(id))
                         null
                     }
+
                     else -> null
                 }
             }

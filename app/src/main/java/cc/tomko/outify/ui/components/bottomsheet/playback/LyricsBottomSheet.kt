@@ -1,8 +1,6 @@
 package cc.tomko.outify.ui.components.bottomsheet.playback
 
 import androidx.compose.animation.AnimatedVisibility
-import cc.tomko.outify.R
-
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -69,6 +67,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import cc.tomko.outify.R
 import cc.tomko.outify.core.model.LyricLine
 import cc.tomko.outify.lyrics.hasTimedSegments
 import cc.tomko.outify.lyrics.toCoreLines
@@ -207,7 +206,10 @@ fun LyricsBottomSheet(
                             .padding(horizontal = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        val tabs = listOf(stringResource(R.string.lyrics_synced), stringResource(R.string.lyrics_static))
+                        val tabs = listOf(
+                            stringResource(R.string.lyrics_synced),
+                            stringResource(R.string.lyrics_static)
+                        )
                         tabs.forEachIndexed { index, text ->
                             val isSelected = selectedTab == index
                             val tabBgColor by animateColorAsState(
@@ -509,7 +511,7 @@ private fun LyricsList(
             }
 
             val romanizedText = remember(line.text, romanize) {
-                if(romanize) {
+                if (romanize) {
                     RomanizationUtil.romanize(line.text)
                 } else null
             }

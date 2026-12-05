@@ -82,25 +82,26 @@ class JamClientTest {
     }
 
     @Test
-    fun `info and join handle rejected requests malformed responses and unavailable initialization`() = runTest {
-        backend.accept = false
-        assertNull(client.info("AbC123"))
-        assertNull(client.join("AbC123", JamListenTarget.ThisDevice))
-        assertTrue(client.lastError.value!!.contains("rejected"))
+    fun `info and join handle rejected requests malformed responses and unavailable initialization`() =
+        runTest {
+            backend.accept = false
+            assertNull(client.info("AbC123"))
+            assertNull(client.join("AbC123", JamListenTarget.ThisDevice))
+            assertTrue(client.lastError.value!!.contains("rejected"))
 
-        backend.accept = true
-        backend.infoResult = "garbled"
-        backend.joinResult = "garbled"
-        assertNull(client.info("AbC123"))
-        assertNull(client.join("AbC123", JamListenTarget.ThisDevice))
-        assertTrue(client.lastError.value!!.contains("decode"))
+            backend.accept = true
+            backend.infoResult = "garbled"
+            backend.joinResult = "garbled"
+            assertNull(client.info("AbC123"))
+            assertNull(client.join("AbC123", JamListenTarget.ThisDevice))
+            assertTrue(client.lastError.value!!.contains("decode"))
 
-        client.close()
-        backend.register = false
-        assertNull(client.info("AbC123"))
-        assertNull(client.join("AbC123", JamListenTarget.ThisDevice))
-        assertTrue(client.lastError.value!!.contains("register"))
-    }
+            client.close()
+            backend.register = false
+            assertNull(client.info("AbC123"))
+            assertNull(client.join("AbC123", JamListenTarget.ThisDevice))
+            assertTrue(client.lastError.value!!.contains("register"))
+        }
 
     @Test
     fun `join returns the native Jam on success`() = runTest {
@@ -159,24 +160,25 @@ class JamClientTest {
     }
 
     @Test
-    fun `failures are separate from membership and successful requests cannot restore stale state`() = runTest {
-        client.initialize()
-        backend.listener!!.onChanged(OWNED)
-        backend.failure = "Spotify is unavailable"
-        try {
-            client.current()
-            fail("Expected JamException")
-        } catch (error: JamException) {
-            assertEquals("Spotify is unavailable", error.message)
-        }
-        assertTrue(client.state.value!!.owner)
+    fun `failures are separate from membership and successful requests cannot restore stale state`() =
+        runTest {
+            client.initialize()
+            backend.listener!!.onChanged(OWNED)
+            backend.failure = "Spotify is unavailable"
+            try {
+                client.current()
+                fail("Expected JamException")
+            } catch (error: JamException) {
+                assertEquals("Spotify is unavailable", error.message)
+            }
+            assertTrue(client.state.value!!.owner)
 
-        backend.failure = null
-        backend.currentResult = OWNED
-        backend.listener!!.onChanged("null") // teardown precedes request completion
-        assertTrue(client.current()!!.owner)
-        assertNull(client.state.value) // only listener notifications update state
-    }
+            backend.failure = null
+            backend.currentResult = OWNED
+            backend.listener!!.onChanged("null") // teardown precedes request completion
+            assertTrue(client.current()!!.owner)
+            assertNull(client.state.value) // only listener notifications update state
+        }
 
     @Test
     fun `malformed payloads do not throw through JNI callbacks`() = runTest {
@@ -276,17 +278,26 @@ class JamClientTest {
         }
 
         override fun start(callback: JamRequestCallback) = reply("start", startResult, callback)
-        override fun current(callback: JamRequestCallback) = reply("current", currentResult, callback)
+        override fun current(callback: JamRequestCallback) =
+            reply("current", currentResult, callback)
+
         override fun leave(callback: JamRequestCallback) = reply("leave", "null", callback)
-        override fun kick(id: String, callback: JamRequestCallback) = reply("kick", "null", callback)
+        override fun kick(id: String, callback: JamRequestCallback) =
+            reply("kick", "null", callback)
+
         override fun join(token: String, joinModeRust: String, callback: JamRequestCallback) =
             reply("join", joinResult, callback)
+
         override fun info(token: String, callback: JamRequestCallback): Boolean {
             infoToken = token
             return reply("info", infoResult, callback)
         }
 
-        private fun reply(operation: String, result: String, callback: JamRequestCallback): Boolean {
+        private fun reply(
+            operation: String,
+            result: String,
+            callback: JamRequestCallback
+        ): Boolean {
             operations += operation
             if (!accept) return false
             if (defer) pending = callback
@@ -297,6 +308,7 @@ class JamClientTest {
 
     companion object {
         private const val LINK = "https://open.spotify.com/socialsession/Tok9"
-        private const val OWNED = """{"owner":true,"link":"https://open.spotify.com/socialsession/Tok9","members":[{"id":"me","name":"Me","image":null,"host":true,"you":true}]}"""
+        private const val OWNED =
+            """{"owner":true,"link":"https://open.spotify.com/socialsession/Tok9","members":[{"id":"me","name":"Me","image":null,"host":true,"you":true}]}"""
     }
 }

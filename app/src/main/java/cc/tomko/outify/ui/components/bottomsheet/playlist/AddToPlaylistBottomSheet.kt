@@ -361,7 +361,10 @@ private fun PlaylistItem(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(stringResource(R.string.common_add), style = MaterialTheme.typography.labelMedium)
+                            Text(
+                                stringResource(R.string.common_add),
+                                style = MaterialTheme.typography.labelMedium
+                            )
                         }
                     } else {
                         Button(
@@ -378,7 +381,10 @@ private fun PlaylistItem(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(stringResource(R.string.common_remove), style = MaterialTheme.typography.labelMedium)
+                            Text(
+                                stringResource(R.string.common_remove),
+                                style = MaterialTheme.typography.labelMedium
+                            )
                         }
                     }
                 }

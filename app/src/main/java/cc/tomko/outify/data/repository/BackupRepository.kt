@@ -203,7 +203,9 @@ class BackupRepository @Inject constructor(
                 data[SettingsRepository.Keys.Interface.HIGH_CONTRAST_COMPAT] = it
             }
             prefs.fontScale?.let { data[SettingsRepository.Keys.Interface.FONT_SCALE] = it }
-            prefs.screenshotMode?.let { data[SettingsRepository.Keys.Interface.SCREENSHOT_MODE] = it }
+            prefs.screenshotMode?.let {
+                data[SettingsRepository.Keys.Interface.SCREENSHOT_MODE] = it
+            }
             prefs.monochromeImages?.let {
                 data[SettingsRepository.Keys.Interface.MONOCHROME_IMAGES] = it
             }

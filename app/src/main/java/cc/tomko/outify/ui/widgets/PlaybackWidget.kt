@@ -149,7 +149,10 @@ class PlaybackWidget : GlanceAppWidget() {
     ) {
         val size = LocalSize.current
         if (itemsList.isEmpty()) {
-            Text(LocalContext.current.getString(R.string.widget_no_items), modifier = GlanceModifier.fillMaxSize())
+            Text(
+                LocalContext.current.getString(R.string.widget_no_items),
+                modifier = GlanceModifier.fillMaxSize()
+            )
             return
         }
 

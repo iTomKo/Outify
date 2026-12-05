@@ -38,7 +38,8 @@ class AboutViewModel : ViewModel() {
 }
 
 object UpdateChecker {
-    private const val LATEST_RELEASE_API = "https://api.github.com/repos/iTomKo/Outify/releases/latest"
+    private const val LATEST_RELEASE_API =
+        "https://api.github.com/repos/iTomKo/Outify/releases/latest"
     private const val FALLBACK_PAGE = "https://github.com/iTomKo/Outify/releases/latest"
 
     /** Blocking, call from Dispatchers.IO. */

@@ -153,7 +153,12 @@ class SearchViewModel @Inject constructor(
 
                     coroutineScope {
                         launch {
-                            searchSection(query, lease, "track", R.string.search_section_tracks) { uris ->
+                            searchSection(
+                                query,
+                                lease,
+                                "track",
+                                R.string.search_section_tracks
+                            ) { uris ->
                                 withContext(Dispatchers.IO) {
                                     metadata.getTrackMetadata(uris).map { track ->
                                         SearchUiModel.TrackItem(track.uri, track)
@@ -163,7 +168,12 @@ class SearchViewModel @Inject constructor(
                         }
 
                         launch {
-                            searchSection(query, lease, "artist", R.string.search_section_artists) { uris ->
+                            searchSection(
+                                query,
+                                lease,
+                                "artist",
+                                R.string.search_section_artists
+                            ) { uris ->
                                 withContext(Dispatchers.IO) {
                                     uris.mapNotNull { uri ->
                                         runCatching {
@@ -177,7 +187,12 @@ class SearchViewModel @Inject constructor(
                         }
 
                         launch {
-                            searchSection(query, lease, "album", R.string.search_section_albums) { uris ->
+                            searchSection(
+                                query,
+                                lease,
+                                "album",
+                                R.string.search_section_albums
+                            ) { uris ->
                                 withContext(Dispatchers.IO) {
                                     uris.mapNotNull { uri ->
                                         runCatching {
@@ -191,7 +206,12 @@ class SearchViewModel @Inject constructor(
                         }
 
                         launch {
-                            searchSection(query, lease, "playlist", R.string.search_section_playlists) { uris ->
+                            searchSection(
+                                query,
+                                lease,
+                                "playlist",
+                                R.string.search_section_playlists
+                            ) { uris ->
                                 withContext(Dispatchers.IO) {
                                     uris.mapNotNull { uri ->
                                         runCatching {
@@ -205,7 +225,12 @@ class SearchViewModel @Inject constructor(
                         }
 
                         launch {
-                            searchSection(query, lease, "show", R.string.search_section_shows) { uris ->
+                            searchSection(
+                                query,
+                                lease,
+                                "show",
+                                R.string.search_section_shows
+                            ) { uris ->
                                 withContext(Dispatchers.IO) {
                                     uris.mapNotNull { uri ->
                                         runCatching {
@@ -219,7 +244,12 @@ class SearchViewModel @Inject constructor(
                         }
 
                         launch {
-                            searchSection(query, lease, "episode", R.string.search_section_episodes) { uris ->
+                            searchSection(
+                                query,
+                                lease,
+                                "episode",
+                                R.string.search_section_episodes
+                            ) { uris ->
                                 withContext(Dispatchers.IO) {
                                     runCatching {
                                         metadata.getEpisodeMetadata(uris)

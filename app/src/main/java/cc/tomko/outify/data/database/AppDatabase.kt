@@ -24,10 +24,10 @@ import cc.tomko.outify.data.database.album.AlbumTrackCrossRef
 import cc.tomko.outify.data.database.playlist.PlaylistDiffEntity
 import cc.tomko.outify.data.database.playlist.PlaylistItemEntity
 import cc.tomko.outify.data.database.show.ShowEpisodeCrossRef
+import cc.tomko.outify.data.database.track.CollectionOwnerEntity
 import cc.tomko.outify.data.database.track.LikedEpisodeEntity
 import cc.tomko.outify.data.database.track.LikedShowEntity
 import cc.tomko.outify.data.database.track.LikedTrackEntity
-import cc.tomko.outify.data.database.track.CollectionOwnerEntity
 import cc.tomko.outify.data.database.track.PlaylistTrackEntity
 
 @Database(
@@ -238,7 +238,8 @@ abstract class AppDatabase : RoomDatabase() {
 
         internal val MIGRATION_24_25 = object : Migration(24, 25) {
             override fun migrate(database: SupportSQLiteDatabase) {
-                database.execSQL("""
+                database.execSQL(
+                    """
                     CREATE TABLE IF NOT EXISTS collection_owner (
                         slot INTEGER NOT NULL PRIMARY KEY,
                         accountId TEXT NOT NULL,
@@ -246,7 +247,8 @@ abstract class AppDatabase : RoomDatabase() {
                         generation INTEGER NOT NULL,
                         active INTEGER NOT NULL
                     )
-                """.trimIndent())
+                """.trimIndent()
+                )
             }
         }
 

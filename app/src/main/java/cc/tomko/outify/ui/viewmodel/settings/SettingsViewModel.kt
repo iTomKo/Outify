@@ -8,10 +8,8 @@ import androidx.lifecycle.viewModelScope
 import cc.tomko.outify.core.AuthCallbackServerManager
 import cc.tomko.outify.core.AuthManager
 import cc.tomko.outify.core.AuthStateEventBus
-import cc.tomko.outify.core.Session
 import cc.tomko.outify.core.SpClient
 import cc.tomko.outify.core.spirc.SpircController
-import cc.tomko.outify.core.spirc.SpircWrapper
 import cc.tomko.outify.data.metadata.NativeErrorHandler
 import cc.tomko.outify.data.repository.CollectionSyncCoordinator
 import cc.tomko.outify.data.repository.SettingsRepository
@@ -24,7 +22,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext

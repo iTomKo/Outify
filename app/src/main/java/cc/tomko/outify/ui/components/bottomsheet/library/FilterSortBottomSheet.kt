@@ -1,7 +1,5 @@
 package cc.tomko.outify.ui.components.bottomsheet.library
 
-import cc.tomko.outify.R
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import cc.tomko.outify.R
 import cc.tomko.outify.ui.viewmodel.library.ExplicitFilter
 import cc.tomko.outify.ui.viewmodel.library.SortBy
 
@@ -185,7 +184,9 @@ fun FilterSortBottomSheet(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = if (sortAscending) stringResource(R.string.sort_ascending) else stringResource(R.string.sort_descending),
+                    text = if (sortAscending) stringResource(R.string.sort_ascending) else stringResource(
+                        R.string.sort_descending
+                    ),
                     style = MaterialTheme.typography.bodyMedium
                 )
                 Switch(

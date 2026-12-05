@@ -26,7 +26,6 @@ import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lightbulb
-import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Button
@@ -80,6 +79,7 @@ private sealed interface AboutItem {
         val sub: String,
         val onClick: () -> Unit,
     ) : AboutItem
+
     data class Update(val state: UpdateState) : AboutItem
 }
 
@@ -128,8 +128,14 @@ fun AboutScreen(
                     title = stringResource(R.string.about_section_app),
                     icon = Icons.Rounded.Info,
                     items = listOf(
-                        AboutItem.Info(stringResource(R.string.about_version), BuildConfig.VERSION_NAME),
-                        AboutItem.Info(stringResource(R.string.about_build), "#${BuildConfig.VERSION_CODE}"),
+                        AboutItem.Info(
+                            stringResource(R.string.about_version),
+                            BuildConfig.VERSION_NAME
+                        ),
+                        AboutItem.Info(
+                            stringResource(R.string.about_build),
+                            "#${BuildConfig.VERSION_CODE}"
+                        ),
                     )
                 )
             }
@@ -323,6 +329,7 @@ private fun AboutItem.containerColor(): Color = when (this) {
         is UpdateState.Error -> MaterialTheme.colorScheme.errorContainer
         else -> MaterialTheme.colorScheme.surfaceContainerHigh
     }
+
     else -> MaterialTheme.colorScheme.surfaceContainerHigh
 }
 
@@ -331,7 +338,12 @@ private fun segmentedShape(index: Int, count: Int): RoundedCornerShape {
     val inner = 6.dp
     val top = if (index == 0) outer else inner
     val bottom = if (index == count - 1) outer else inner
-    return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+    return RoundedCornerShape(
+        topStart = top,
+        topEnd = top,
+        bottomStart = bottom,
+        bottomEnd = bottom
+    )
 }
 
 @Composable
@@ -386,7 +398,10 @@ private fun DeveloperRow(label: String, name: String) {
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(44.dp)
-                .background(MaterialTheme.colorScheme.primaryContainer, MaterialShapes.Cookie6Sided.toShape())
+                .background(
+                    MaterialTheme.colorScheme.primaryContainer,
+                    MaterialShapes.Cookie6Sided.toShape()
+                )
         ) {
             Text(
                 text = name.first().uppercase(),
@@ -476,16 +491,19 @@ private fun UpdateRow(state: UpdateState) {
             supporting = stringResource(R.string.about_update_available_desc)
             icon = Icons.Rounded.SystemUpdate
         }
+
         is UpdateState.Error -> {
             title = stringResource(R.string.about_update_error)
             supporting = state.message
             icon = Icons.Rounded.Error
         }
+
         is UpdateState.UpToDate -> {
             title = stringResource(R.string.about_up_to_date)
             supporting = null
             icon = Icons.Rounded.CheckCircle
         }
+
         else -> { // Checking (Idle shows no row)
             title = stringResource(R.string.about_checking_updates)
             supporting = null

@@ -345,8 +345,10 @@ class QueueViewModel @Inject constructor(
         val state = _queueState.value
 
         // 6. Map the loaded tracks back into QueueTrackDtos so pagination retains the isQueue flag
-        val loadedPreviousUris = state.tracks.take(state.currentIndex).map { QueueTrackDto(it.audio.uri, it.isQueue) }
-        val loadedNextUris = state.tracks.drop(state.currentIndex + 1).map { QueueTrackDto(it.audio.uri, it.isQueue) }
+        val loadedPreviousUris =
+            state.tracks.take(state.currentIndex).map { QueueTrackDto(it.audio.uri, it.isQueue) }
+        val loadedNextUris = state.tracks.drop(state.currentIndex + 1)
+            .map { QueueTrackDto(it.audio.uri, it.isQueue) }
 
         val newPreviousUris = unloadedPreviousHead + loadedPreviousUris
         val newNextUris = loadedNextUris + unloadedNextTail

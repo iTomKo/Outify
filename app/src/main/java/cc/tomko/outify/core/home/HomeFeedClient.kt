@@ -36,9 +36,18 @@ interface HomeFeedClient {
     suspend fun home(expected: CollectionSession): HomeFeed
 }
 
-class NativeHomeFeedClient @Inject constructor(private val client: SpClient, private val json: Json) : HomeFeedClient {
+class NativeHomeFeedClient @Inject constructor(
+    private val client: SpClient,
+    private val json: Json
+) : HomeFeedClient {
     override suspend fun home(expected: CollectionSession): HomeFeed = withContext(Dispatchers.IO) {
-        val raw = requireNotNull(client.getHomeFeed(json.encodeToString(expected), TimeZone.getDefault().id))
-        json.decodeFromString<HomeFeed>(raw).also { check(it.session == expected) { "Home playback login changed" } }
+        val raw = requireNotNull(
+            client.getHomeFeed(
+                json.encodeToString(expected),
+                TimeZone.getDefault().id
+            )
+        )
+        json.decodeFromString<HomeFeed>(raw)
+            .also { check(it.session == expected) { "Home playback login changed" } }
     }
 }

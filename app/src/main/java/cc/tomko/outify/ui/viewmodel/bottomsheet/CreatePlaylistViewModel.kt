@@ -79,7 +79,8 @@ class CreatePlaylistViewModel @Inject constructor(
                         PlaylistEntity(
                             id = playlistId,
                             uri = "spotify:playlist:$playlistId",
-                            ownerUsername = withContext(Dispatchers.IO) { spClient.username() } ?: "",
+                            ownerUsername = withContext(Dispatchers.IO) { spClient.username() }
+                                ?: "",
                             revision = "",
                             name = name,
                             description = description ?: "",

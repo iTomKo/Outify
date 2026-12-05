@@ -9,25 +9,25 @@ import cc.tomko.outify.data.database.EpisodeEntity
 import cc.tomko.outify.data.database.ShowEntity
 import cc.tomko.outify.data.database.TrackWithArtists
 import cc.tomko.outify.data.database.album.AlbumWithArtists
+import cc.tomko.outify.data.database.track.CollectionOwnerEntity
 import cc.tomko.outify.data.database.track.LikedEpisodeEntity
 import cc.tomko.outify.data.database.track.LikedShowEntity
 import cc.tomko.outify.data.database.track.LikedTrackEntity
-import cc.tomko.outify.data.database.track.CollectionOwnerEntity
 import cc.tomko.outify.data.metadata.EpisodeMetadataHelper
 import cc.tomko.outify.data.metadata.Metadata
 import cc.tomko.outify.data.metadata.ShowMetadataHelper
 import cc.tomko.outify.data.metadata.TrackMetadataHelper
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.yield
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.min
@@ -84,7 +84,8 @@ class LikedRepository @Inject constructor(
      * Reads collection-v2 pages and updates only changed membership rows.
      * Returns true if anything changed.
      */
-    suspend fun syncLikedUris(): Boolean = reconcileLikedTrackUris(collectionSessions.requireCurrent()).first
+    suspend fun syncLikedUris(): Boolean =
+        reconcileLikedTrackUris(collectionSessions.requireCurrent()).first
 
     /** Activate only verified account membership. Legacy unowned rows cannot be attributed safely. */
     suspend fun activateCollectionSession(lease: CollectionLease) = trackSyncMutex.withLock {
@@ -95,12 +96,14 @@ class LikedRepository @Inject constructor(
                 likedDao.clearAllEpisodes()
                 likedDao.clearAllShows()
             }
-            likedDao.setCollectionOwner(CollectionOwnerEntity(
-                accountId = lease.session.accountId,
-                sessionId = lease.session.sessionId,
-                generation = lease.generation,
-                active = true,
-            ))
+            likedDao.setCollectionOwner(
+                CollectionOwnerEntity(
+                    accountId = lease.session.accountId,
+                    sessionId = lease.session.sessionId,
+                    generation = lease.generation,
+                    active = true,
+                )
+            )
             collectionSessions.ensureCurrent(lease)
         }
     }
@@ -110,19 +113,24 @@ class LikedRepository @Inject constructor(
     }
 
     /** Recover missing metadata too, including batches interrupted on a previous run. */
-    suspend fun syncLikedTracksFromCollection(lease: CollectionLease) = withContext(Dispatchers.IO) {
-        val ids = reconcileLikedTrackUris(lease).second
-        ids.chunked(500).forEach { batch ->
-            collectionSessions.ensureCurrent(lease)
-            trackMetadataHelper.cacheTracks(batch.map { "spotify:track:$it" })
-            collectionSessions.ensureCurrent(lease)
+    suspend fun syncLikedTracksFromCollection(lease: CollectionLease) =
+        withContext(Dispatchers.IO) {
+            val ids = reconcileLikedTrackUris(lease).second
+            ids.chunked(500).forEach { batch ->
+                collectionSessions.ensureCurrent(lease)
+                trackMetadataHelper.cacheTracks(batch.map { "spotify:track:$it" })
+                collectionSessions.ensureCurrent(lease)
+            }
         }
-    }
 
-    suspend fun applyCollectionChanges(lease: CollectionLease, changes: List<CollectionTrackChange>) = withContext(Dispatchers.IO) {
+    suspend fun applyCollectionChanges(
+        lease: CollectionLease,
+        changes: List<CollectionTrackChange>
+    ) = withContext(Dispatchers.IO) {
         val added = trackSyncMutex.withLock {
             ensureOwner(lease)
-            val change = applyTrackChanges(likedDao.getSnapshot(), changes, System.currentTimeMillis())
+            val change =
+                applyTrackChanges(likedDao.getSnapshot(), changes, System.currentTimeMillis())
             persistMembership(change, lease)
             change.addedUris
         }
@@ -140,7 +148,11 @@ class LikedRepository @Inject constructor(
         collectionSessions.ensureSource(lease, remote.session)
         return trackSyncMutex.withLock {
             ensureOwner(lease)
-            val change = reconcileSavedTracks(remote.tracks, likedDao.getSnapshot(), System.currentTimeMillis())
+            val change = reconcileSavedTracks(
+                remote.tracks,
+                likedDao.getSnapshot(),
+                System.currentTimeMillis()
+            )
             persistMembership(change, lease)
             change.changed to remote.tracks.map { it.uri.removePrefix("spotify:track:") }
         }
@@ -154,7 +166,10 @@ class LikedRepository @Inject constructor(
         ) throw StaleCollectionSessionException()
     }
 
-    private suspend fun persistMembership(change: SavedTrackReconciliation, lease: CollectionLease) {
+    private suspend fun persistMembership(
+        change: SavedTrackReconciliation,
+        lease: CollectionLease
+    ) {
         db.withTransaction {
             ensureOwner(lease)
             change.removedIds.chunked(500).forEach { likedDao.deleteAll(it) }
@@ -190,11 +205,13 @@ class LikedRepository @Inject constructor(
             db.withTransaction {
                 ensureOwner(lease)
                 val currentCount = likedDao.getLikedIds().size
-                likedDao.insert(LikedTrackEntity(
-                    trackId = trackId,
-                    position = currentCount.toDouble(),
-                    addedAt = System.currentTimeMillis()
-                ))
+                likedDao.insert(
+                    LikedTrackEntity(
+                        trackId = trackId,
+                        position = currentCount.toDouble(),
+                        addedAt = System.currentTimeMillis()
+                    )
+                )
                 collectionSessions.ensureCurrent(lease)
             }
         }

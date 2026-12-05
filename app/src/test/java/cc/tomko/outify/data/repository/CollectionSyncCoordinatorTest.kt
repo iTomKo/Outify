@@ -7,7 +7,8 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -80,29 +81,30 @@ class CollectionSyncCoordinatorTest {
     }
 
     @Test
-    fun `reconciliation continues after three failures and deltas cannot bypass recovery`() = runTest {
-        var fullReads = 0
-        var failures = 0
-        var applied = 0
-        val sync = coordinator(
-            sync = { if (++fullReads <= 4) error("Offline") },
-            apply = { _, _ -> applied++ },
-            onFailure = { failures++ },
-        )
-        runCurrent()
-        advanceTimeBy(3_000)
-        runCurrent()
-        assertEquals(4, failures)
-        assertEquals(CollectionSyncPhase.Recovering, sync.state.value.phase)
-        sync.onDelta(delta())
-        runCurrent()
-        assertEquals(0, applied)
-        advanceTimeBy(5_000)
-        runCurrent()
-        assertEquals(5, fullReads)
-        assertEquals(0, applied) // The successful full snapshot supersedes this queued delta.
-        assertEquals(CollectionSyncPhase.Ready, sync.state.value.phase)
-    }
+    fun `reconciliation continues after three failures and deltas cannot bypass recovery`() =
+        runTest {
+            var fullReads = 0
+            var failures = 0
+            var applied = 0
+            val sync = coordinator(
+                sync = { if (++fullReads <= 4) error("Offline") },
+                apply = { _, _ -> applied++ },
+                onFailure = { failures++ },
+            )
+            runCurrent()
+            advanceTimeBy(3_000)
+            runCurrent()
+            assertEquals(4, failures)
+            assertEquals(CollectionSyncPhase.Recovering, sync.state.value.phase)
+            sync.onDelta(delta())
+            runCurrent()
+            assertEquals(0, applied)
+            advanceTimeBy(5_000)
+            runCurrent()
+            assertEquals(5, fullReads)
+            assertEquals(0, applied) // The successful full snapshot supersedes this queued delta.
+            assertEquals(CollectionSyncPhase.Ready, sync.state.value.phase)
+        }
 
     @Test
     fun `a failed delta requires reconciliation before applying more deltas`() = runTest {
@@ -126,18 +128,20 @@ class CollectionSyncCoordinatorTest {
     }
 
     @Test
-    fun `queue overflow triggers a full read instead of dropping an unrepresented mutation`() = runTest {
-        var fullReads = 0
-        var applied = 0
-        val sync = coordinator(sync = { fullReads++ }, apply = { _, _ -> applied++ }, capacity = 2)
-        runCurrent()
-        repeat(3) { sync.onDelta(delta(removed = it == 2)) }
-        runCurrent()
-        advanceTimeBy(100)
-        runCurrent()
-        assertEquals(2, fullReads)
-        assertEquals(0, applied)
-    }
+    fun `queue overflow triggers a full read instead of dropping an unrepresented mutation`() =
+        runTest {
+            var fullReads = 0
+            var applied = 0
+            val sync =
+                coordinator(sync = { fullReads++ }, apply = { _, _ -> applied++ }, capacity = 2)
+            runCurrent()
+            repeat(3) { sync.onDelta(delta(removed = it == 2)) }
+            runCurrent()
+            advanceTimeBy(100)
+            runCurrent()
+            assertEquals(2, fullReads)
+            assertEquals(0, applied)
+        }
 
     @Test
     fun `late old account results and callbacks cannot affect a new account`() = runTest {
@@ -195,38 +199,39 @@ class CollectionSyncCoordinatorTest {
     }
 
     @Test
-    fun `pause cancels recovery and reconnect of the same account rejects old session deltas`() = runTest {
-        val sessions = CollectionSessionState()
-        var reads = 0
-        var offline = true
-        var identity = accountA
-        var applied = 0
-        val sync = coordinator(
-            sessions = sessions,
-            read = { identity },
-            sync = { reads++; if (offline) error("Offline") },
-            apply = { _, _ -> applied++ },
-            onFailure = {},
-        )
-        runCurrent()
-        sync.pause()
-        advanceTimeBy(60_000)
-        runCurrent()
-        assertEquals(1, reads)
-        assertNull(sessions.current.value)
-        assertEquals(CollectionSyncPhase.Paused, sync.state.value.phase)
-        identity = accountA.copy(sessionId = "replacement")
-        offline = false
-        sync.resume()
-        runCurrent()
-        sync.onDelta(delta(accountA))
-        sync.onDelta(delta(identity))
-        runCurrent()
-        advanceTimeBy(100)
-        runCurrent()
-        assertEquals(1, applied)
-        assertEquals(2, reads)
-    }
+    fun `pause cancels recovery and reconnect of the same account rejects old session deltas`() =
+        runTest {
+            val sessions = CollectionSessionState()
+            var reads = 0
+            var offline = true
+            var identity = accountA
+            var applied = 0
+            val sync = coordinator(
+                sessions = sessions,
+                read = { identity },
+                sync = { reads++; if (offline) error("Offline") },
+                apply = { _, _ -> applied++ },
+                onFailure = {},
+            )
+            runCurrent()
+            sync.pause()
+            advanceTimeBy(60_000)
+            runCurrent()
+            assertEquals(1, reads)
+            assertNull(sessions.current.value)
+            assertEquals(CollectionSyncPhase.Paused, sync.state.value.phase)
+            identity = accountA.copy(sessionId = "replacement")
+            offline = false
+            sync.resume()
+            runCurrent()
+            sync.onDelta(delta(accountA))
+            sync.onDelta(delta(identity))
+            runCurrent()
+            advanceTimeBy(100)
+            runCurrent()
+            assertEquals(1, applied)
+            assertEquals(2, reads)
+        }
 
     @Test
     fun `malformed envelopes trigger a guarded read not membership changes`() = runTest {

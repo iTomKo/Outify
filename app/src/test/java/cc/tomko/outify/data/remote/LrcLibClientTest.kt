@@ -32,7 +32,8 @@ class LrcParserTest {
 
     @Test
     fun `skips blank lines and keeps output sorted`() {
-        val lines = LrcParser.parseSynced("[00:20.00]Late\n[00:15.00]\n[00:10.00]Early\n\nplain junk")
+        val lines =
+            LrcParser.parseSynced("[00:20.00]Late\n[00:15.00]\n[00:10.00]Early\n\nplain junk")
 
         assertEquals(listOf(10_000L, 20_000L), lines.map { it.timestampMs })
         assertEquals(listOf("Early", "Late"), lines.map { it.text })
@@ -93,7 +94,9 @@ class LrcLibMatchingTest {
 
     @Test
     fun `instrumental row has no lines`() {
-        assertTrue(track(200.0, synced = "[00:01.00]x", instrumental = true).syncedLines().isEmpty())
+        assertTrue(
+            track(200.0, synced = "[00:01.00]x", instrumental = true).syncedLines().isEmpty()
+        )
     }
 }
 

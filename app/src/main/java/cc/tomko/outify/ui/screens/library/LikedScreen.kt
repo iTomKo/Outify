@@ -16,10 +16,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -63,7 +61,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import cc.tomko.outify.ALBUM_COVER_URL
-import cc.tomko.outify.fabBottomPadding
 import cc.tomko.outify.R
 import cc.tomko.outify.ScreenBottomPadding
 import cc.tomko.outify.core.model.Album
@@ -71,6 +68,7 @@ import cc.tomko.outify.core.model.Artist
 import cc.tomko.outify.core.model.OutifyUri
 import cc.tomko.outify.core.model.toPlayableAudio
 import cc.tomko.outify.core.model.toSpotifyUri
+import cc.tomko.outify.fabBottomPadding
 import cc.tomko.outify.ui.components.ArtworkBackground
 import cc.tomko.outify.ui.components.CollapsingHeader
 import cc.tomko.outify.ui.components.bottomsheet.library.FilterSortBottomSheet
@@ -230,7 +228,10 @@ fun SharedTransitionScope.LikedScreen(
                         onClick = { showFilterSheet = true },
                         modifier = Modifier.size(40.dp)
                     ) {
-                        Icon(Icons.Default.FilterAlt, contentDescription = stringResource(R.string.common_filter_and_sort))
+                        Icon(
+                            Icons.Default.FilterAlt,
+                            contentDescription = stringResource(R.string.common_filter_and_sort)
+                        )
                     }
                 }
             }

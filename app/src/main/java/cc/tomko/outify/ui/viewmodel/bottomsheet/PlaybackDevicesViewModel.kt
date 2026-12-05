@@ -2,9 +2,9 @@ package cc.tomko.outify.ui.viewmodel.bottomsheet
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import cc.tomko.outify.core.connect.NativeConnectDevicesClient
-import cc.tomko.outify.core.connect.ConnectTarget
 import cc.tomko.outify.core.connect.ConnectCommand
+import cc.tomko.outify.core.connect.ConnectTarget
+import cc.tomko.outify.core.connect.NativeConnectDevicesClient
 import cc.tomko.outify.core.jam.JamClient
 import cc.tomko.outify.core.model.Device
 import cc.tomko.outify.core.spirc.SpircWrapper
@@ -29,7 +29,8 @@ class PlaybackDevicesViewModel @Inject constructor(
     sessions: CollectionSessionState,
     jamClient: JamClient,
 ) : ViewModel() {
-    private val deviceControls = PlaybackDeviceControls(deviceClient, sessions, spircWrapper.isUsableFlow, viewModelScope)
+    private val deviceControls =
+        PlaybackDeviceControls(deviceClient, sessions, spircWrapper.isUsableFlow, viewModelScope)
     val deviceState = deviceControls.state
     val playback = spircWrapper.connectPlayback.snapshot
     val controlError = spircWrapper.connectPlayback.error
@@ -51,7 +52,9 @@ class PlaybackDevicesViewModel @Inject constructor(
     suspend fun inviteToJam(): String? = jamControls.invite()
     fun reportJamShareError(message: String) = jamControls.showError(message)
 
-    fun selectDevice(device: Device, expectedLease: CollectionLease?) = deviceControls.select(device, expectedLease)
+    fun selectDevice(device: Device, expectedLease: CollectionLease?) =
+        deviceControls.select(device, expectedLease)
+
     suspend fun makeActive(expectedLease: CollectionLease?) = deviceControls.takeOver(expectedLease)
     suspend fun loadDevices() = deviceControls.refresh()
     suspend fun observeDevices() = deviceControls.observe()
@@ -82,9 +85,11 @@ internal class PlaybackJamControls(
     fun leave() {
         scope.launch { perform(JamAction.Leaving) { client.leave() } }
     }
+
     fun kickMember(id: String) {
         scope.launch { perform(JamAction.Kicking) { client.kick(id) } }
     }
+
     suspend fun invite(): String? = perform(JamAction.Inviting) { client.invite() }
 
     fun showError(message: String) {

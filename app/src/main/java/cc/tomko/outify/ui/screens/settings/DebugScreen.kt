@@ -75,9 +75,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import cc.tomko.outify.BuildConfig
 import cc.tomko.outify.R
+import cc.tomko.outify.ScreenBottomPadding
 import cc.tomko.outify.data.repository.SettingsRepository
 import cc.tomko.outify.data.setting.LocalUiSettings
-import cc.tomko.outify.ScreenBottomPadding
 import cc.tomko.outify.ui.viewmodel.settings.DebugViewModel
 import kotlinx.coroutines.launch
 
@@ -175,10 +175,22 @@ fun DebugScreen(
                 title = stringResource(R.string.section_general),
                 icon = Icons.Rounded.Info,
                 rows = listOf(
-                    DebugRow.Text(stringResource(R.string.debug_build_number), BuildConfig.VERSION_CODE.toString()),
-                    DebugRow.Text(stringResource(R.string.debug_display_density), LocalDensity.current.density.toString()),
-                    DebugRow.Text(stringResource(R.string.debug_display_dpi), LocalConfiguration.current.densityDpi.toString()),
-                    DebugRow.Text(stringResource(R.string.debug_android_version), Build.VERSION.RELEASE),
+                    DebugRow.Text(
+                        stringResource(R.string.debug_build_number),
+                        BuildConfig.VERSION_CODE.toString()
+                    ),
+                    DebugRow.Text(
+                        stringResource(R.string.debug_display_density),
+                        LocalDensity.current.density.toString()
+                    ),
+                    DebugRow.Text(
+                        stringResource(R.string.debug_display_dpi),
+                        LocalConfiguration.current.densityDpi.toString()
+                    ),
+                    DebugRow.Text(
+                        stringResource(R.string.debug_android_version),
+                        Build.VERSION.RELEASE
+                    ),
                 )
             )
         )
@@ -188,8 +200,14 @@ fun DebugScreen(
                 title = stringResource(R.string.common_accounts),
                 icon = Icons.Rounded.AccountCircle,
                 rows = listOf(
-                    DebugRow.Flag(stringResource(R.string.debug_playback_logged_in), playbackLoggedIn),
-                    DebugRow.Flag(stringResource(R.string.debug_playback_creds_exists), hasCredentials),
+                    DebugRow.Flag(
+                        stringResource(R.string.debug_playback_logged_in),
+                        playbackLoggedIn
+                    ),
+                    DebugRow.Flag(
+                        stringResource(R.string.debug_playback_creds_exists),
+                        hasCredentials
+                    ),
                     DebugRow.Text(
                         label = stringResource(R.string.debug_user_id),
                         value = if (screenshotMode) developerName else userId?.redact(),
@@ -243,7 +261,12 @@ fun DebugScreen(
 
         val nativeRows = buildList {
             if (spircDiagnosticsError != null) {
-                add(DebugRow.Text(stringResource(R.string.state_unavailable), spircDiagnosticsError))
+                add(
+                    DebugRow.Text(
+                        stringResource(R.string.state_unavailable),
+                        spircDiagnosticsError
+                    )
+                )
             }
             spircDiagnostics.forEach { (key, value) -> add(value.toDebugRow(key)) }
         }
@@ -312,12 +335,27 @@ fun DebugScreen(
                 title = stringResource(R.string.section_system),
                 icon = Icons.Rounded.Build,
                 rows = listOf(
-                    DebugRow.Text(stringResource(R.string.debug_used_memory), usedMemory.toString()),
+                    DebugRow.Text(
+                        stringResource(R.string.debug_used_memory),
+                        usedMemory.toString()
+                    ),
                     DebugRow.Text(stringResource(R.string.debug_max_memory), maxMemory.toString()),
-                    DebugRow.Text(stringResource(R.string.debug_pss), memoryInfo.totalPss.toString()),
-                    DebugRow.Text(stringResource(R.string.debug_private_dirty), memoryInfo.totalPrivateDirty.toString()),
-                    DebugRow.Text(stringResource(R.string.debug_shared_dirty), memoryInfo.totalSharedDirty.toString()),
-                    DebugRow.Text(stringResource(R.string.debug_thread_count), threadCount.toString()),
+                    DebugRow.Text(
+                        stringResource(R.string.debug_pss),
+                        memoryInfo.totalPss.toString()
+                    ),
+                    DebugRow.Text(
+                        stringResource(R.string.debug_private_dirty),
+                        memoryInfo.totalPrivateDirty.toString()
+                    ),
+                    DebugRow.Text(
+                        stringResource(R.string.debug_shared_dirty),
+                        memoryInfo.totalSharedDirty.toString()
+                    ),
+                    DebugRow.Text(
+                        stringResource(R.string.debug_thread_count),
+                        threadCount.toString()
+                    ),
                     DebugRow.Text(stringResource(R.string.debug_cpu_time), cpuTime.toString()),
                 )
             )
@@ -446,7 +484,12 @@ private fun DebugSection(
                     .size(44.dp)
                     .background(badgeContainer, badgeShape.toShape())
             ) {
-                Icon(section.icon, contentDescription = null, tint = badgeContent, modifier = Modifier.size(24.dp))
+                Icon(
+                    section.icon,
+                    contentDescription = null,
+                    tint = badgeContent,
+                    modifier = Modifier.size(24.dp)
+                )
             }
             Text(
                 text = section.title,
@@ -458,8 +501,9 @@ private fun DebugSection(
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             section.rows.forEachIndexed { index, row ->
                 val shape = segmentedShape(index, section.rows.size)
-                val container = if (isError) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f)
-                else MaterialTheme.colorScheme.surfaceContainerHigh
+                val container =
+                    if (isError) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f)
+                    else MaterialTheme.colorScheme.surfaceContainerHigh
 
                 Surface(
                     onClick = { onRowClick(row) },
@@ -484,7 +528,12 @@ private fun segmentedShape(index: Int, count: Int): RoundedCornerShape {
     val inner = 6.dp
     val top = if (index == 0) outer else inner
     val bottom = if (index == count - 1) outer else inner
-    return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+    return RoundedCornerShape(
+        topStart = top,
+        topEnd = top,
+        bottomStart = bottom,
+        bottomEnd = bottom
+    )
 }
 
 @Composable
@@ -508,7 +557,8 @@ private fun StatusRow(text: String, available: Boolean, modifier: Modifier = Mod
         else MaterialTheme.colorScheme.errorContainer
         val pillContent = if (available) MaterialTheme.colorScheme.onPrimaryContainer
         else MaterialTheme.colorScheme.onErrorContainer
-        val label = stringResource(if (available) R.string.state_available else R.string.state_unavailable)
+        val label =
+            stringResource(if (available) R.string.state_available else R.string.state_unavailable)
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -561,6 +611,7 @@ private fun DebugRow.toCopyText(includeSensitive: Boolean): String = when (this)
         val shown = if (includeSensitive) sensitiveValue ?: value else value
         "$label: ${shown ?: "null"}"
     }
+
     is DebugRow.Flag -> "$label: $available"
 }
 
@@ -577,6 +628,7 @@ private fun Any?.toDebugRow(key: String): DebugRow = when (this) {
         "false" -> DebugRow.Flag(key, false)
         else -> DebugRow.Text(key, this)
     }
+
     else -> DebugRow.Text(key, this?.toString())
 }
 

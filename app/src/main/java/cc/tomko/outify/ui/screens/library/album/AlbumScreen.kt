@@ -52,13 +52,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import cc.tomko.outify.ALBUM_COVER_URL
-import cc.tomko.outify.fabBottomPadding
 import cc.tomko.outify.R
 import cc.tomko.outify.ScreenBottomPadding
 import cc.tomko.outify.core.model.CoverSize
 import cc.tomko.outify.core.model.getCover
 import cc.tomko.outify.core.model.sharedTransitionKey
 import cc.tomko.outify.core.model.toSpotifyUri
+import cc.tomko.outify.fabBottomPadding
 import cc.tomko.outify.ui.components.AlbumDetailSkeleton
 import cc.tomko.outify.ui.components.ArtworkBackground
 import cc.tomko.outify.ui.components.AutoScrollingText
@@ -231,7 +231,11 @@ fun SharedTransitionScope.AlbumDetailScreen(
                         )
 
                         Text(
-                            text = stringResource(R.string.album_song_count, album.artists.joinToString { it.name }, tracks.size),
+                            text = stringResource(
+                                R.string.album_song_count,
+                                album.artists.joinToString { it.name },
+                                tracks.size
+                            ),
                             style = MaterialTheme.typography.bodyMedium
                         )
                     },
@@ -249,7 +253,9 @@ fun SharedTransitionScope.AlbumDetailScreen(
                         FilledIconButton(onClick = { viewModel.toggleSave() }) {
                             Icon(
                                 imageVector = if (isSaved) Icons.Rounded.Favorite else Icons.Filled.FavoriteBorder,
-                                contentDescription = if (isSaved) stringResource(R.string.cd_unfavorite) else stringResource(R.string.cd_favorite)
+                                contentDescription = if (isSaved) stringResource(R.string.cd_unfavorite) else stringResource(
+                                    R.string.cd_favorite
+                                )
                             )
                         }
                     }
@@ -273,7 +279,10 @@ fun SharedTransitionScope.AlbumDetailScreen(
                             shape = CircleShape,
                             containerColor = MaterialTheme.colorScheme.secondaryContainer,
                             modifier = Modifier
-                                .padding(end = 16.dp, bottom = fabBottomPadding(currentTrack != null))
+                                .padding(
+                                    end = 16.dp,
+                                    bottom = fabBottomPadding(currentTrack != null)
+                                )
                                 .size(40.dp)
                         ) {
                             Icon(

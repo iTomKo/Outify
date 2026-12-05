@@ -105,7 +105,7 @@ fun ProfileDetailScreen(
         is ProfileUiState.Success -> {
             val profile = state.profile
             val hideProfile = screenshotMode && currentUserId != null &&
-                profile?.uri == "spotify:user:$currentUserId"
+                    profile?.uri == "spotify:user:$currentUserId"
             val artworkUrl = if (hideProfile) null else profile?.imageUrl
             val playlists = profile?.publicPlaylists ?: emptyList()
 
@@ -146,7 +146,9 @@ fun ProfileDetailScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = if (state.isFollowing) stringResource(R.string.common_unfollow) else stringResource(R.string.common_follow)
+                                text = if (state.isFollowing) stringResource(R.string.common_unfollow) else stringResource(
+                                    R.string.common_follow
+                                )
                             )
                         }
                     }
@@ -187,7 +189,7 @@ fun ProfileDetailScreen(
                     titleContent = {
                         Text(
                             text = if (hideProfile) stringResource(R.string.screenshot_mode_username)
-                                else profile?.name ?: "",
+                            else profile?.name ?: "",
                             style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,

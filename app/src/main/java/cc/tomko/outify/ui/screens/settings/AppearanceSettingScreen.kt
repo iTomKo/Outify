@@ -145,7 +145,10 @@ fun AppearanceSettingScreen(
                             title = { Text(stringResource(R.string.settings_mono_playlists)) },
                             description = stringResource(R.string.settings_mono_playlist_desc),
                             icon = {
-                                Icon(Icons.AutoMirrored.Filled.PlaylistPlay, contentDescription = null)
+                                Icon(
+                                    Icons.AutoMirrored.Filled.PlaylistPlay,
+                                    contentDescription = null
+                                )
                             },
                             isChecked = settings.monochromePlaylists,
                             onCheckedChange = { viewModel.setMonochromePlaylists(it) }
@@ -164,7 +167,12 @@ fun AppearanceSettingScreen(
                         SwitchPreferenceEntry(
                             title = { Text(stringResource(R.string.settings_mono_player)) },
                             description = stringResource(R.string.settings_mono_player_desc),
-                            icon = { Icon(Icons.Default.PlayCircleOutline, contentDescription = null) },
+                            icon = {
+                                Icon(
+                                    Icons.Default.PlayCircleOutline,
+                                    contentDescription = null
+                                )
+                            },
                             isChecked = settings.monochromePlayer,
                             onCheckedChange = { viewModel.setMonochromePlayer(it) }
                         )
@@ -187,7 +195,10 @@ fun AppearanceSettingScreen(
                 entry {
                     PreferenceEntry(
                         title = { Text(stringResource(R.string.settings_font_scale)) },
-                        description = stringResource(R.string.settings_font_scale_value, settings.fontScale),
+                        description = stringResource(
+                            R.string.settings_font_scale_value,
+                            settings.fontScale
+                        ),
                         icon = { Icon(Icons.Default.TextFields, contentDescription = null) },
                         content = {
                             Slider(

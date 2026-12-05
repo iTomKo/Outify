@@ -59,13 +59,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import cc.tomko.outify.ALBUM_COVER_URL
-import cc.tomko.outify.fabBottomPadding
 import cc.tomko.outify.R
 import cc.tomko.outify.ScreenBottomPadding
 import cc.tomko.outify.core.model.ConsumptionOrder
 import cc.tomko.outify.core.model.CoverSize
 import cc.tomko.outify.core.model.getCover
 import cc.tomko.outify.core.model.sharedTransitionKey
+import cc.tomko.outify.fabBottomPadding
 import cc.tomko.outify.ui.components.AlbumDetailSkeleton
 import cc.tomko.outify.ui.components.ArtworkBackground
 import cc.tomko.outify.ui.components.CollapsingHeader
@@ -254,7 +254,11 @@ fun SharedTransitionScope.ShowDetailScreen(
                         )
 
                         Text(
-                            text = stringResource(R.string.show_episode_count, show.publisher, totalEpisodes),
+                            text = stringResource(
+                                R.string.show_episode_count,
+                                show.publisher,
+                                totalEpisodes
+                            ),
                             style = MaterialTheme.typography.bodyMedium
                         )
                     },
@@ -281,7 +285,9 @@ fun SharedTransitionScope.ShowDetailScreen(
                         FilledIconButton(onClick = { viewModel.toggleSave() }) {
                             Icon(
                                 imageVector = if (isSaved) Icons.Rounded.Favorite else Icons.Filled.FavoriteBorder,
-                                contentDescription = if (isSaved) stringResource(R.string.common_unfollow) else stringResource(R.string.common_follow)
+                                contentDescription = if (isSaved) stringResource(R.string.common_unfollow) else stringResource(
+                                    R.string.common_follow
+                                )
                             )
                         }
                     }
@@ -305,7 +311,10 @@ fun SharedTransitionScope.ShowDetailScreen(
                             shape = CircleShape,
                             containerColor = MaterialTheme.colorScheme.secondaryContainer,
                             modifier = Modifier
-                                .padding(end = 16.dp, bottom = fabBottomPadding(currentAudio != null))
+                                .padding(
+                                    end = 16.dp,
+                                    bottom = fabBottomPadding(currentAudio != null)
+                                )
                                 .size(40.dp)
                         ) {
                             Icon(
@@ -330,13 +339,20 @@ private fun ConsumptionOrderMenu(
 
     Box {
         IconButton(onClick = { expanded = true }) {
-            Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = stringResource(R.string.library_change_episode_order))
+            Icon(
+                Icons.AutoMirrored.Filled.Sort,
+                contentDescription = stringResource(R.string.library_change_episode_order)
+            )
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             ConsumptionOrder.entries.forEach { order ->
                 DropdownMenuItem(
                     text = {
-                        Text(stringResource(order.label()) + if (order == recommended) stringResource(R.string.order_recommended) else "")
+                        Text(
+                            stringResource(order.label()) + if (order == recommended) stringResource(
+                                R.string.order_recommended
+                            ) else ""
+                        )
                     },
                     leadingIcon = if (order == selected) {
                         { Icon(Icons.Filled.Check, contentDescription = null) }

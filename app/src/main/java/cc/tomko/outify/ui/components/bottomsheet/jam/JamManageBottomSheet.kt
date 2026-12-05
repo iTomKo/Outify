@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -345,7 +344,11 @@ private fun JamErrorBanner(message: String) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(Icons.Default.ErrorOutline, contentDescription = null, modifier = Modifier.size(20.dp))
+            Icon(
+                Icons.Default.ErrorOutline,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp)
+            )
             Text(message, style = MaterialTheme.typography.bodyMedium)
         }
     }
@@ -401,7 +404,11 @@ private fun JamStartCard(
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
                 )
             } else {
-                Icon(Icons.Default.GroupAdd, contentDescription = null, modifier = Modifier.size(24.dp))
+                Icon(
+                    Icons.Default.GroupAdd,
+                    contentDescription = null,
+                    modifier = Modifier.size(24.dp)
+                )
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = stringResource(R.string.jam_start),
@@ -421,7 +428,12 @@ private fun segmentShape(index: Int, count: Int): Shape {
     val small = 6.dp
     val top = if (index == 0) big else small
     val bottom = if (index == count - 1) big else small
-    return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+    return RoundedCornerShape(
+        topStart = top,
+        topEnd = top,
+        bottomStart = bottom,
+        bottomEnd = bottom
+    )
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -531,7 +543,11 @@ private fun JamActions(
                 if (action == JamAction.Inviting) {
                     LoadingIndicator(modifier = Modifier.size(iconSize + 4.dp))
                 } else {
-                    Icon(Icons.Default.QrCode2, contentDescription = null, modifier = Modifier.size(iconSize))
+                    Icon(
+                        Icons.Default.QrCode2,
+                        contentDescription = null,
+                        modifier = Modifier.size(iconSize)
+                    )
                     Spacer(Modifier.width(iconSpacing))
                     Text(
                         text = stringResource(R.string.jam_invite),
@@ -559,7 +575,11 @@ private fun JamActions(
             if (action == JamAction.Leaving) {
                 LoadingIndicator(modifier = Modifier.size(iconSize + 4.dp))
             } else {
-                Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null, modifier = Modifier.size(iconSize))
+                Icon(
+                    Icons.AutoMirrored.Filled.ExitToApp,
+                    contentDescription = null,
+                    modifier = Modifier.size(iconSize)
+                )
                 Spacer(Modifier.width(iconSpacing))
                 Text(
                     text = stringResource(if (isHost) R.string.jam_end else R.string.jam_leave),

@@ -51,7 +51,11 @@ internal class PlaybackDeviceControls(
         combine(sessions.current, available) { lease, ready -> lease.takeIf { ready } }
             .onEach { lease ->
                 // Clear before collectLatest waits for a cancelled blocking JNI call to return.
-                _state.value = PlaybackDeviceState(lease = lease, available = lease != null, isRefreshing = lease != null)
+                _state.value = PlaybackDeviceState(
+                    lease = lease,
+                    available = lease != null,
+                    isRefreshing = lease != null
+                )
             }
             .collectLatest { lease ->
                 if (lease == null) return@collectLatest
@@ -75,21 +79,25 @@ internal class PlaybackDeviceControls(
             if (!current(lease)) return
             check(response.session == lease.session) { "Connect device snapshot belongs to a different playback session" }
             check(!response.localDeviceId.isNullOrBlank()) { "Connect device snapshot has no local device ID" }
-            _state.update { it.copy(
-                devices = response.devices,
-                localDeviceId = response.localDeviceId,
-                activeDeviceId = response.activeDeviceId,
-                isPlaying = response.isPlaying,
-                loadError = null,
-            ) }
+            _state.update {
+                it.copy(
+                    devices = response.devices,
+                    localDeviceId = response.localDeviceId,
+                    activeDeviceId = response.activeDeviceId,
+                    isPlaying = response.isPlaying,
+                    loadError = null,
+                )
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             currentCoroutineContext().ensureActive()
-            if (current(lease)) _state.update { it.copy(
-                devices = emptyList(), localDeviceId = null, activeDeviceId = null,
-                loadError = error.message ?: error.javaClass.simpleName,
-            ) }
+            if (current(lease)) _state.update {
+                it.copy(
+                    devices = emptyList(), localDeviceId = null, activeDeviceId = null,
+                    loadError = error.message ?: error.javaClass.simpleName,
+                )
+            }
         } finally {
             if (current(lease)) _state.update { it.copy(isRefreshing = false) }
             refreshLock.unlock()
@@ -124,7 +132,11 @@ internal class PlaybackDeviceControls(
             throw cancelled
         } catch (error: Exception) {
             currentCoroutineContext().ensureActive()
-            if (current(lease)) _state.update { it.copy(transferError = error.message ?: error.javaClass.simpleName) }
+            if (current(lease)) _state.update {
+                it.copy(
+                    transferError = error.message ?: error.javaClass.simpleName
+                )
+            }
         } finally {
             if (current(lease)) _state.update { it.copy(transferringDeviceId = null) }
         }

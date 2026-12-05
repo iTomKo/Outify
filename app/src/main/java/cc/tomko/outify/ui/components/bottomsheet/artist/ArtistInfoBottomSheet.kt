@@ -169,7 +169,9 @@ fun ArtistInfoBottomSheet(
                     ) {
                         Icon(
                             imageVector = if (isSaved) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                            contentDescription = if (isSaved) stringResource(R.string.common_unfollow) else stringResource(R.string.common_follow),
+                            contentDescription = if (isSaved) stringResource(R.string.common_unfollow) else stringResource(
+                                R.string.common_follow
+                            ),
                             tint = if (isSaved) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                         )
                     }
@@ -178,14 +180,20 @@ fun ArtistInfoBottomSheet(
                         onClick = { onShare?.invoke() ?: defaultShare() },
                         modifier = Modifier.size(44.dp)
                     ) {
-                        Icon(Icons.Default.Share, contentDescription = stringResource(R.string.common_share))
+                        Icon(
+                            Icons.Default.Share,
+                            contentDescription = stringResource(R.string.common_share)
+                        )
                     }
 
                     IconButton(
                         onClick = { onCopyUri?.invoke() ?: defaultCopy() },
                         modifier = Modifier.size(44.dp)
                     ) {
-                        Icon(Icons.Default.ContentCopy, contentDescription = stringResource(R.string.common_copy_link))
+                        Icon(
+                            Icons.Default.ContentCopy,
+                            contentDescription = stringResource(R.string.common_copy_link)
+                        )
                     }
                 }
             }
@@ -260,7 +268,9 @@ fun ArtistInfoBottomSheet(
             ActionCard(
                 icon = Icons.Default.Favorite,
                 title = if (isSaved) stringResource(R.string.common_unfollow) else stringResource(R.string.common_follow),
-                subtitle = if (isSaved) stringResource(R.string.follow_following_artist) else stringResource(R.string.follow_this_artist),
+                subtitle = if (isSaved) stringResource(R.string.follow_following_artist) else stringResource(
+                    R.string.follow_this_artist
+                ),
                 onClick = {
                     onToggleSave?.invoke()
                     onDismiss()

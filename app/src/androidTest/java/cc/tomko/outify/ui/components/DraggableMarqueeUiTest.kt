@@ -8,8 +8,8 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -26,7 +26,8 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class DraggableMarqueeUiTest {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule
+    val compose = createComposeRule()
 
     private lateinit var scrollState: ScrollState
     private var clicks = 0
@@ -41,7 +42,9 @@ class DraggableMarqueeUiTest {
             DraggableMarquee(
                 contentKey = "artists",
                 expansionFractionProvider = { expansion.floatValue },
-                modifier = Modifier.width(160.dp).testTag("artists"),
+                modifier = Modifier
+                    .width(160.dp)
+                    .testTag("artists"),
                 canScroll = autoScroll,
                 initialDelayMillis = 500L,
                 resumeDelayMillis = 3_000L,
@@ -55,7 +58,8 @@ class DraggableMarqueeUiTest {
                         maxLines = 1,
                         softWrap = false,
                         onTextLayout = {
-                            if (index == 0) singleLineHeight = with(density) { it.size.height.toDp() }
+                            if (index == 0) singleLineHeight =
+                                with(density) { it.size.height.toDp() }
                         },
                         modifier = Modifier.clickable { clicks++ },
                     )

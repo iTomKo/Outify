@@ -1,8 +1,8 @@
 package cc.tomko.outify.core.model
 
+import cc.tomko.outify.data.repository.CollectionSession
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import cc.tomko.outify.data.repository.CollectionSession
 
 @Serializable
 data class Device(

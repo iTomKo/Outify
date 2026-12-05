@@ -1,7 +1,5 @@
 package cc.tomko.outify.ui.components.bottomsheet.settings
 
-import cc.tomko.outify.R
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,6 +39,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import cc.tomko.outify.R
 import cc.tomko.outify.data.setting.DisplayIcon
 import cc.tomko.outify.data.setting.GestureAction
 import cc.tomko.outify.data.setting.GestureSetting
@@ -338,7 +337,10 @@ fun GestureCustomizeBottomSheet(
                         modifier = Modifier.weight(1f)
                     )
                     Text(
-                        text = stringResource(R.string.gesture_threshold_percent, (thresholdValue * 100).toInt()),
+                        text = stringResource(
+                            R.string.gesture_threshold_percent,
+                            (thresholdValue * 100).toInt()
+                        ),
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }

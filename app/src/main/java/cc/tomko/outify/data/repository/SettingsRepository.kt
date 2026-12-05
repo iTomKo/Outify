@@ -10,7 +10,6 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
-import cc.tomko.outify.BuildConfig
 import cc.tomko.outify.core.model.PlaylistFolder
 import cc.tomko.outify.data.setting.GestureAction
 import cc.tomko.outify.data.setting.GestureSetting
@@ -24,7 +23,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
@@ -97,7 +95,8 @@ class SettingsRepository @Inject constructor(
             val SHOW_NAVBAR_HISTORY = booleanPreferencesKey("show_navbar_history")
             val NAVBAR_HISTORY_ON_END = booleanPreferencesKey("navbar_history_on_end")
             val NAVBAR_SHOW_SELECTED_LABEL = booleanPreferencesKey("navbar_show_selected_label")
-            val SHOW_SYSTEM_NAVIGATION_PADDING = booleanPreferencesKey("show_system_navigation_padding")
+            val SHOW_SYSTEM_NAVIGATION_PADDING =
+                booleanPreferencesKey("show_system_navigation_padding")
         }
 
         object Queue {
@@ -166,7 +165,8 @@ class SettingsRepository @Inject constructor(
             showNavbarHistory = prefs[Keys.Interface.SHOW_NAVBAR_HISTORY] ?: true,
             navbarHistoryOnEnd = prefs[Keys.Interface.NAVBAR_HISTORY_ON_END] ?: true,
             navbarShowLabel = prefs[Keys.Interface.NAVBAR_SHOW_SELECTED_LABEL] ?: true,
-            showSystemNavigationPadding = prefs[Keys.Interface.SHOW_SYSTEM_NAVIGATION_PADDING] ?: true,
+            showSystemNavigationPadding = prefs[Keys.Interface.SHOW_SYSTEM_NAVIGATION_PADDING]
+                ?: true,
         )
     }
 
@@ -529,8 +529,9 @@ class SettingsRepository @Inject constructor(
         }
     }
 
-    val searchHistory: Flow<List<SearchHistoryItem>> = dataStore.data.map { prefs -> decodeSearchHistory(prefs[Keys.Search.SEARCH_HISTORY]) }
-        .distinctUntilChanged()
+    val searchHistory: Flow<List<SearchHistoryItem>> =
+        dataStore.data.map { prefs -> decodeSearchHistory(prefs[Keys.Search.SEARCH_HISTORY]) }
+            .distinctUntilChanged()
 
     suspend fun addSearchHistoryItems(items: List<SearchHistoryItem>) {
         dataStore.edit { prefs ->

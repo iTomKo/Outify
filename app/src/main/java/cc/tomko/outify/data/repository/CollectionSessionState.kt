@@ -17,7 +17,8 @@ data class CollectionSession(val accountId: String, val sessionId: String) {
 
 data class CollectionLease(val session: CollectionSession, val generation: Long)
 
-class StaleCollectionSessionException : CancellationException("Collection session was replaced or stopped")
+class StaleCollectionSessionException :
+    CancellationException("Collection session was replaced or stopped")
 
 /** A cancelled blocking JNI read can still complete. Its lease must not authorize writes. */
 @Singleton

@@ -19,7 +19,8 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class HomeJamCardUiTest {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule
+    val compose = createComposeRule()
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
     @Test

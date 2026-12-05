@@ -16,10 +16,9 @@ import cc.tomko.outify.ALBUM_COVER_URL
 import cc.tomko.outify.R
 import cc.tomko.outify.core.model.CoverSize
 import cc.tomko.outify.core.model.Episode
-import cc.tomko.outify.core.model.Track
 import cc.tomko.outify.core.model.PlayableAudio
+import cc.tomko.outify.core.model.Track
 import cc.tomko.outify.core.model.asInt
-import cc.tomko.outify.core.model.getCover
 import cc.tomko.outify.core.model.toPlayableAudio
 import cc.tomko.outify.core.spirc.SpircWrapper
 import cc.tomko.outify.data.repository.SettingsRepository
@@ -110,7 +109,10 @@ class Player @Inject constructor(
                         if (!stateHolder.acceptsLocalEvent(generation)) return@launch
                         stateHolder.seekTo(position_ms.toDuration(DurationUnit.MILLISECONDS))
 
-                        if (spotify_uri.startsWith("spotify:episode:") && stateHolder.needsLocalMetadata(spotify_uri)) {
+                        if (spotify_uri.startsWith("spotify:episode:") && stateHolder.needsLocalMetadata(
+                                spotify_uri
+                            )
+                        ) {
                             val episode: Episode? = try {
                                 json.decodeFromString(json_raw)
                             } catch (e: Exception) {
@@ -122,7 +124,10 @@ class Player @Inject constructor(
                                 null
                             }
                             episode?.let { stateHolder.setAudio(it.toPlayableAudio()) }
-                        } else if (spotify_uri.startsWith("spotify:track:") && stateHolder.needsLocalMetadata(spotify_uri)) {
+                        } else if (spotify_uri.startsWith("spotify:track:") && stateHolder.needsLocalMetadata(
+                                spotify_uri
+                            )
+                        ) {
                             val track: Track? = try {
                                 json.decodeFromString(json_raw)
                             } catch (e: Exception) {
@@ -138,7 +143,9 @@ class Player @Inject constructor(
 
                 override fun onPlayingStatus(playing: Boolean) {
                     val generation = stateHolder.captureLocalEvent()
-                    if (!stateHolder.localPlaybackAllowed) { engine.pause(); return }
+                    if (!stateHolder.localPlaybackAllowed) {
+                        engine.pause(); return
+                    }
                     if (!playing || !stateHolder.playbackIntent.canPlay) engine.pause()
                     scope.launch {
                         if (!stateHolder.acceptsLocalEvent(generation)) return@launch
@@ -195,7 +202,9 @@ class Player @Inject constructor(
             }
 
             override fun executePlayerCommand(command: Int) {
-                if (!stateHolder.localPlaybackAllowed) { engine.pause(); return }
+                if (!stateHolder.localPlaybackAllowed) {
+                    engine.pause(); return
+                }
                 when (command) {
                     AudioFocusManager.PLAYER_COMMAND_WAIT_FOR_CALLBACK,
                     AudioFocusManager.PLAYER_COMMAND_DO_NOT_PLAY -> {
@@ -219,7 +228,9 @@ class Player @Inject constructor(
         audioFocusManager.setAudioAttributes(PlaybackService.AUDIO_ATTRIBUTES)
         scope.launch {
             stateHolder.playbackIntent.state.collect { intent ->
-                if (!stateHolder.localPlaybackAllowed) { engine.pause(); return@collect }
+                if (!stateHolder.localPlaybackAllowed) {
+                    engine.pause(); return@collect
+                }
                 if (!intent.canPlay) {
                     engine.pause()
                     stateHolder.setPlaying(false)
@@ -238,7 +249,8 @@ class Player @Inject constructor(
                     engine.pause()
                     audioFocusManager.updateAudioFocus(false, STATE_IDLE)
                 }
-                val shouldPlay = stateHolder.localPlaybackAllowed && state.isPlaying && stateHolder.playbackIntent.canPlay
+                val shouldPlay =
+                    stateHolder.localPlaybackAllowed && state.isPlaying && stateHolder.playbackIntent.canPlay
                 if (shouldPlay && !outputPlaying) {
                     val command = audioFocusManager.updateAudioFocus(true, STATE_READY)
                     if (command == AudioFocusManager.PLAYER_COMMAND_PLAY_WHEN_READY) engine.resume()
@@ -266,11 +278,16 @@ class Player @Inject constructor(
         artworkJob = scope.launch {
             try {
                 val (bitmap, bytes) = withContext(Dispatchers.IO) {
-                    val result = imageLoader.execute(ImageRequest.Builder(application).data(url).allowHardware(false).build())
+                    val result = imageLoader.execute(
+                        ImageRequest.Builder(application).data(url).allowHardware(false).build()
+                    )
                     val original = result.image?.toBitmap()
                     val bitmap = original?.let {
                         val ratio = minOf(1f, 1024f / maxOf(it.width, it.height))
-                        if (ratio < 1f) it.scale((it.width * ratio).toInt(), (it.height * ratio).toInt()) else it
+                        if (ratio < 1f) it.scale(
+                            (it.width * ratio).toInt(),
+                            (it.height * ratio).toInt()
+                        ) else it
                     }
                     val bytes = bitmap?.let {
                         ByteArrayOutputStream().use { stream ->
@@ -460,8 +477,12 @@ class Player @Inject constructor(
                 .apply {
                     if ("resume" in allowed || "pause" in allowed) add(COMMAND_PLAY_PAUSE)
                     if ("seek_to" in allowed) add(COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
-                    if ("skip_next" in allowed) { add(COMMAND_SEEK_TO_NEXT); add(COMMAND_SEEK_TO_NEXT_MEDIA_ITEM) }
-                    if ("skip_prev" in allowed) { add(COMMAND_SEEK_TO_PREVIOUS); add(COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM) }
+                    if ("skip_next" in allowed) {
+                        add(COMMAND_SEEK_TO_NEXT); add(COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+                    }
+                    if ("skip_prev" in allowed) {
+                        add(COMMAND_SEEK_TO_PREVIOUS); add(COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+                    }
                 }.build()
         }
         val builder = Player.Commands.Builder()

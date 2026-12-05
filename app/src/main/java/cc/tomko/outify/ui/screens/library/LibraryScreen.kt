@@ -72,12 +72,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
-import cc.tomko.outify.fabBottomPadding
 import cc.tomko.outify.R
 import cc.tomko.outify.ScreenBottomPadding
 import cc.tomko.outify.core.model.Playlist
 import cc.tomko.outify.core.model.PlaylistFolder
 import cc.tomko.outify.core.model.toColor
+import cc.tomko.outify.fabBottomPadding
 import cc.tomko.outify.ui.GlobalPopupController
 import cc.tomko.outify.ui.PopupSpec
 import cc.tomko.outify.ui.components.ArtworkBackground
@@ -493,10 +493,25 @@ fun SharedTransitionScope.LibraryScreen(
                 )
                 Text(
                     text = when (selectedTab) {
-                        LibraryTab.Playlists -> stringResource(R.string.account_playlist_count, libraryState.playlists.count())
-                        LibraryTab.Albums -> stringResource(R.string.account_album_count, libraryState.albums.count())
-                        LibraryTab.Shows -> stringResource(R.string.account_show_count, libraryState.shows.count())
-                        LibraryTab.Episodes -> stringResource(R.string.account_episode_count, libraryState.episodes.count())
+                        LibraryTab.Playlists -> stringResource(
+                            R.string.account_playlist_count,
+                            libraryState.playlists.count()
+                        )
+
+                        LibraryTab.Albums -> stringResource(
+                            R.string.account_album_count,
+                            libraryState.albums.count()
+                        )
+
+                        LibraryTab.Shows -> stringResource(
+                            R.string.account_show_count,
+                            libraryState.shows.count()
+                        )
+
+                        LibraryTab.Episodes -> stringResource(
+                            R.string.account_episode_count,
+                            libraryState.episodes.count()
+                        )
                     },
                     style = MaterialTheme.typography.bodyMedium
                 )
@@ -513,7 +528,10 @@ fun SharedTransitionScope.LibraryScreen(
             Column(
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.padding(end = 16.dp, bottom = fabBottomPadding(currentAudio != null))
+                modifier = Modifier.padding(
+                    end = 16.dp,
+                    bottom = fabBottomPadding(currentAudio != null)
+                )
             ) {
                 AnimatedVisibility(
                     visible = showScrollToTop,
@@ -526,7 +544,10 @@ fun SharedTransitionScope.LibraryScreen(
                         containerColor = MaterialTheme.colorScheme.secondaryContainer,
                         modifier = Modifier.size(40.dp)
                     ) {
-                        Icon(Icons.Default.KeyboardArrowUp, contentDescription = stringResource(R.string.common_scroll_to_top))
+                        Icon(
+                            Icons.Default.KeyboardArrowUp,
+                            contentDescription = stringResource(R.string.common_scroll_to_top)
+                        )
                     }
                 }
 
@@ -640,7 +661,10 @@ fun SharedTransitionScope.LibraryScreen(
                     viewModel.deleteFolder(folderId)
                     deleteFolderId = null
                 }) {
-                    Text(stringResource(R.string.common_delete), color = MaterialTheme.colorScheme.error)
+                    Text(
+                        stringResource(R.string.common_delete),
+                        color = MaterialTheme.colorScheme.error
+                    )
                 }
             },
             dismissButton = {

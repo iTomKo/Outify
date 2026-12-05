@@ -23,23 +23,36 @@ class HomeLibraryPicks @Inject constructor(
 ) {
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observe(lease: CollectionLease): Flow<List<HomeItem>> =
-        liked.observeHomeLikedIds(lease.session.accountId, lease.session.sessionId, lease.generation)
+        liked.observeHomeLikedIds(
+            lease.session.accountId,
+            lease.session.sessionId,
+            lease.generation
+        )
             .distinctUntilChanged().mapLatest { ids ->
                 sessions.ensureCurrent(lease)
                 val seed = lease.session.sessionId.hashCode()
-                val candidates = (ids.take(10) + ids.drop(10).shuffled(Random(seed)).take(90)).distinct()
+                val candidates =
+                    (ids.take(10) + ids.drop(10).shuffled(Random(seed)).take(90)).distinct()
                 val tracks = metadata.getTrackMetadata(candidates.map { "spotify:track:$it" })
                 sessions.ensureCurrent(lease)
                 mixedHomeTracks(tracks, seed).map { track ->
-                    HomeItem(track.uri, "track", track.name, track.artists.joinToString { it.name },
-                        track.album?.getCover(CoverSize.MEDIUM)?.uri?.let { ALBUM_COVER_URL + it }, track = track)
+                    HomeItem(
+                        track.uri,
+                        "track",
+                        track.name,
+                        track.artists.joinToString { it.name },
+                        track.album?.getCover(CoverSize.MEDIUM)?.uri?.let { ALBUM_COVER_URL + it },
+                        track = track
+                    )
                 }
             }.flowOn(Dispatchers.IO)
 }
 
 /** recent saves, random saved tracks, then artist variety, stable per login. */
 internal fun mixedHomeTracks(tracks: List<Track>, seed: Int): List<Track> {
-    val playable = tracks.filter { it.uri.startsWith("spotify:track:") && it.name.isNotBlank() && it.files.isNotEmpty() }.distinctBy { it.uri }
+    val playable =
+        tracks.filter { it.uri.startsWith("spotify:track:") && it.name.isNotBlank() && it.files.isNotEmpty() }
+            .distinctBy { it.uri }
     val selected = playable.take(10).toMutableList()
     val remaining = playable.drop(10).shuffled(Random(seed)).toMutableList()
     selected += remaining.take(10)
@@ -47,6 +60,7 @@ internal fun mixedHomeTracks(tracks: List<Track>, seed: Int): List<Track> {
     val artists = selected.map { it.artists.firstOrNull()?.id ?: it.uri }.toMutableSet()
     val diverse = remaining.filter { artists.add(it.artists.firstOrNull()?.id ?: it.uri) }.take(10)
     selected += diverse
-    selected += remaining.filter { candidate -> selected.none { it.uri == candidate.uri } }.take(30 - selected.size)
+    selected += remaining.filter { candidate -> selected.none { it.uri == candidate.uri } }
+        .take(30 - selected.size)
     return selected.shuffled(Random(seed)).take(30)
 }
