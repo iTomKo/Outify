@@ -547,7 +547,9 @@ class SpircWrapper @Inject constructor(
                 val nextUris = nextTracks.map { it.uri }
                 val newQueue = arrayOf(trackUri) + nextUris.toTypedArray()
 
-                setQueue(newQueue, trackUri)
+                // Pass the track that is playing now, not the inserted one: play next only
+                // changes what comes after it, so the current track must keep playing.
+                setQueue(newQueue, playbackStateHolder.state.value.currentAudio?.uri)
             }
         } catch (_: Exception) {
             false
