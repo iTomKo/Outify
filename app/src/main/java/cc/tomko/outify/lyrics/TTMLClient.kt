@@ -1,19 +1,17 @@
 package cc.tomko.outify.lyrics
 
-import okhttp3.OkHttpClient
 import javax.inject.Inject
-import javax.inject.Named
 import javax.inject.Singleton
 
-/** Syllable-synced TTML provider. */
+/** Syllable-synced TTML provider backed by lrc.red. */
 @Singleton
 class TTMLClient @Inject constructor(
-    @Named("lyrics") client: OkHttpClient,
-) : BetterLyricsClient(client, "ttml/getLyrics", "lyrics") {
+    private val lrcRed: LrcRedClient,
+) : LyricsProvider {
 
-    override fun parse(raw: String, query: LyricsQuery): Lyrics? {
-        val parsed = TTMLParser.parse(raw)
-        println("TTMLLyrics: $parsed")
-        return parsed.toLyrics().takeIf { it.lines.isNotEmpty() }
+    override suspend fun getLyrics(query: LyricsQuery): Lyrics? {
+        val isrc = query.isrc ?: return null
+        val raw = lrcRed.fetch(isrc, LrcRedClient.Format.TTML) ?: return null
+        return TTMLParser.parse(raw).toLyrics().takeIf { it.lines.isNotEmpty() }
     }
 }

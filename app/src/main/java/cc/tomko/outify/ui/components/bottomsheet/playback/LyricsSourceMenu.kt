@@ -91,13 +91,13 @@ internal fun LyricsSourceMenu(
 @StringRes
 private fun LyricsSource.labelRes(): Int = when (this) {
     LyricsSource.TTML -> R.string.lyrics_source_syllable
-    LyricsSource.QQ -> R.string.lyrics_source_word
+    LyricsSource.LRC -> R.string.lyrics_source_line
     LyricsSource.SPOTIFY, LyricsSource.LRCLIB -> R.string.lyrics_source_line
 }
 
 private fun LyricsSource.providerLabel(): String = when (this) {
     LyricsSource.TTML -> "TTML"
-    LyricsSource.QQ -> "QQ"
+    LyricsSource.LRC -> "LRC"
     LyricsSource.SPOTIFY -> "Spotify"
     LyricsSource.LRCLIB -> "LRCLIB"
 }

@@ -11,6 +11,7 @@ data class LyricsQuery(
     val artistName: String = "",
     val albumName: String = "",
     val durationSec: Int = 0,
+    val isrc: String? = null,
     val track: Track? = null,
 ) {
     val durationMs: Long get() = durationSec * 1000L
@@ -72,7 +73,7 @@ enum class LyricsSyncType {
 @Serializable
 enum class LyricsSource {
     TTML,
-    QQ,
+    LRC,
     SPOTIFY,
     LRCLIB
 }

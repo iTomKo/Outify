@@ -95,7 +95,7 @@ private fun rememberSmoothPositionMs(positionMs: Long, isPlaying: Boolean): Muta
     return smooth
 }
 
-/** Renders TTML syllables and QQ words with the same progressive fill. */
+/** Renders TTML syllables with progressive fill. */
 @Composable
 internal fun SyllableLyricsList(
     lyrics: ProviderLyrics,

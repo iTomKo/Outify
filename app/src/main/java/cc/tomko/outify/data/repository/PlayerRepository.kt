@@ -3,10 +3,10 @@ package cc.tomko.outify.data.repository
 import cc.tomko.outify.core.model.Track
 import cc.tomko.outify.lyrics.Lyrics as ProviderLyrics
 import cc.tomko.outify.lyrics.LrcLibLyricsProvider
+import cc.tomko.outify.lyrics.LrcRedLrcProvider
 import cc.tomko.outify.lyrics.LyricsProvider
 import cc.tomko.outify.lyrics.LyricsQuery
 import cc.tomko.outify.lyrics.LyricsSource
-import cc.tomko.outify.lyrics.QQClient
 import cc.tomko.outify.lyrics.SpotifyLyricsProvider
 import cc.tomko.outify.lyrics.TTMLClient
 import kotlinx.coroutines.CancellationException
@@ -17,14 +17,14 @@ import javax.inject.Inject
 class PlayerRepository @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val ttmlClient: TTMLClient,
-    private val qqClient: QQClient,
+    private val lrcRedLrcProvider: LrcRedLrcProvider,
     private val spotifyLyricsProvider: SpotifyLyricsProvider,
     private val lrcLibLyricsProvider: LrcLibLyricsProvider,
 ) {
     /**
-     * Single lyrics entry point. TTML and QQ provide timed segments; Spotify
-     * and LRCLIB are line-synced fallbacks. The first provider with usable
-     * lines wins.
+     * Single lyrics entry point. lrc.red provides TTML (syllable) and LRC (line)
+     * lyrics; Spotify and LRCLIB are line-synced fallbacks. The first provider
+     * with usable lines wins.
      */
     suspend fun getLyrics(track: Track?, timeoutMs: Long = 2000L): ProviderLyrics? {
         val query = track?.toLyricsQuery() ?: return null
@@ -48,7 +48,7 @@ class PlayerRepository @Inject constructor(
     /** Providers in preference order. LRCLIB only participates when the fallback is enabled. */
     private suspend fun providers(): Map<LyricsSource, LyricsProvider> = buildMap {
         put(LyricsSource.TTML, ttmlClient)
-        put(LyricsSource.QQ, qqClient)
+        put(LyricsSource.LRC, lrcRedLrcProvider)
         put(LyricsSource.SPOTIFY, spotifyLyricsProvider)
         if (settingsRepository.lyricsFallbackEnabled.first()) {
             put(LyricsSource.LRCLIB, lrcLibLyricsProvider)
@@ -66,6 +66,7 @@ private fun Track.toLyricsQuery() = LyricsQuery(
     artistName = artists.firstOrNull()?.name.orEmpty(),
     albumName = album?.name.orEmpty(),
     durationSec = (duration / 1000).toInt(),
+    isrc = isrc,
     track = this,
 )
 

@@ -535,7 +535,6 @@
     <string name="lyrics_synced">Synced</string>
     <string name="lyrics_static">Static</string>
     <string name="lyrics_source_syllable">Syllable</string>
-    <string name="lyrics_source_word">Word</string>
     <string name="lyrics_source_line">Line</string>
     <string name="lyrics_source_picker">Lyrics source</string>
     <string name="lyrics_source_loading">Loading…</string>
