@@ -15,6 +15,7 @@ pub struct TrackJson {
     pub popularity: i32,
     pub duration: i32,
     pub explicit: bool,
+    pub isrc: Option<String>,
     pub files: Vec<FileJson>,
 }
 
@@ -30,6 +31,13 @@ impl From<&Track> for TrackJson {
             })
             .collect();
 
+        let isrc = track
+            .external_ids
+            .0
+            .iter()
+            .find(|external_id| external_id.external_type.eq_ignore_ascii_case("isrc"))
+            .map(|external_id| external_id.id.clone());
+
         Self {
             id: track.id.to_id(),
             uri: track.id.to_uri(),
@@ -39,6 +47,7 @@ impl From<&Track> for TrackJson {
             popularity: track.popularity,
             duration: track.duration,
             explicit: track.is_explicit,
+            isrc,
             files,
         }
     }

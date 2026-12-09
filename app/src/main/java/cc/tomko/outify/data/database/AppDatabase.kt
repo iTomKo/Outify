@@ -53,7 +53,7 @@ import cc.tomko.outify.data.database.track.PlaylistTrackEntity
         EpisodeEntity::class,
         ShowEpisodeCrossRef::class,
     ],
-    version = 26,
+    version = 27,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -260,6 +260,16 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_26_27 = object : Migration(26, 27) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE tracks ADD COLUMN isrc TEXT")
+
+                // Removing cached tracks, so we can fill in isrc
+                database.execSQL("DELETE FROM track_files")
+                database.execSQL("DELETE FROM tracks")
+            }
+        }
+
         internal val COLLECTION_SESSION_CALLBACK = object : Callback() {
             override fun onOpen(db: SupportSQLiteDatabase) {
                 // Process-local leases never survive a process restart.
@@ -285,6 +295,7 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_23_24,
                         MIGRATION_24_25,
                         MIGRATION_25_26,
+                        MIGRATION_26_27,
                     )
                     .addCallback(COLLECTION_SESSION_CALLBACK)
                     .build()

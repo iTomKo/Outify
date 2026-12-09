@@ -22,6 +22,7 @@ data class Track(
     val popularity: Int = 0,
     val duration: Long = 0,
     val explicit: Boolean = false,
+    val isrc: String? = null,
     val files: List<FileId>,
 ) {
     companion object {
@@ -84,6 +85,7 @@ fun Track.toEntities(now: Long): Triple<TrackEntity, List<ArtistEntity>, List<Tr
         name = name,
         albumId = album?.id,
         albumName = album?.name,
+        isrc = isrc,
         durationMs = duration,
         explicit = explicit,
         popularity = popularity,

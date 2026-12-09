@@ -47,6 +47,7 @@ fun TrackWithArtists.toDomain(albumWithArtists: AlbumWithArtists? = null): Track
         popularity = track.popularity,
         duration = track.durationMs,
         explicit = track.explicit,
+        isrc = track.isrc,
         files = emptyList()
     )
 }

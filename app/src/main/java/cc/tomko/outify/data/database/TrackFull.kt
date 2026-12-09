@@ -69,6 +69,7 @@ fun TrackFull.toDomain(): Track {
         popularity = track.popularity,
         duration = track.durationMs,
         explicit = track.explicit,
+        isrc = track.isrc,
         files = domainFiles
     )
 }

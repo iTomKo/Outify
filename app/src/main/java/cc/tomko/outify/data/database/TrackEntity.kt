@@ -24,6 +24,8 @@ data class TrackEntity(
     val albumId: String?,
     val albumName: String?,
 
+    val isrc: String?,
+
     val durationMs: Long,
     val explicit: Boolean,
     val popularity: Int,
