@@ -75,10 +75,11 @@ Contact us through Github:
     - [x] modifying playlist
 - [x] interacting with spotify account
     - [x] login to Spotify Web API
-- [ ] jams
+- [x] jams
     - [x] starting, ending and inviting
-    - [ ] joining jams
-- [ ] offline support
+    - [x] joining jams
+        - joining is supported, although is still buggy and acts unexpectedly
+- [ ] offline support [librespot#1243](https://github.com/librespot-org/librespot/issues/1243)
 - [x] media notification
 - [x] keep alive lifecycle
 
