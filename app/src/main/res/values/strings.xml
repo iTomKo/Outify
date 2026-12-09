@@ -623,6 +623,7 @@
     <string name="jam_invite_body">Scan the code or share the link to join.</string>
     <string name="jam_copy_link">Copy link</string>
     <string name="jam_copied">Copied</string>
+    <string name="lyrics_not_found">No lyrics found, sorry!</string>
     <plurals name="jam_listeners">
         <item quantity="one">%d listener</item>
         <item quantity="other">%d listeners</item>
