@@ -103,6 +103,8 @@ We use Weblate to translate *Outify*. For more details or to submit translations
 
 [OuterTune](https://github/OuterTune/OuterTune) for UI, UX inspiration
 
+[lrc.red](https://lrc.red) for time synced lyrics
+
 Google for Jetpack Compose, Material Components and Icons
 
 ### Disclaimer
