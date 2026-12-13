@@ -116,6 +116,14 @@ IV. Copy built `.so`
     app/src/main/jniLibs/armeabi-v7a/
   ```
 
+#### Building the Soloist runtime (Linux, arm64 builds)
+Outify can play through Spotify Soloist, Spotify's official player, when Spotify
+refuses librespot the audio keys (see [SOLOIST.md](https://github.com/iTomKo/Outify/blob/master/docs/SOLOIST.md)).
+Run `./buildSoloistRuntime.sh` from the repository root (needs `ANDROID_SDK_ROOT` and NDK r29).
+It fetches Debian's arm64 glibc from snapshot.debian.org (checked by hash), applies the documented
+byte patches and builds the small native helpers from `soloist/`. Without it the app still builds;
+Soloist is then simply not offered.
+
 #### Building the app
 - from Android Studio
 - using `./gradlew build`

@@ -54,6 +54,7 @@ Outify is based on librespot backend allowing us to stream Spotify audio.
 
 - Searching Spotify
 - Streaming S16 audio
+- Playback through Spotify Soloist (Spotify's official player) for accounts that librespot can no longer stream, see [SOLOIST.md](https://github.com/iTomKo/Outify/blob/master/docs/SOLOIST.md)
 - Viewing playlists, albums, artists, your library
 - Sleek Material 3 design
 - Dynamic Material Theme

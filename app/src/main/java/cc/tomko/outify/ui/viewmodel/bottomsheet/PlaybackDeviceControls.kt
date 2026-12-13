@@ -79,10 +79,16 @@ internal class PlaybackDeviceControls(
             if (!current(lease)) return
             check(response.session == lease.session) { "Connect device snapshot belongs to a different playback session" }
             check(!response.localDeviceId.isNullOrBlank()) { "Connect device snapshot has no local device ID" }
+            // With Soloist, its device is this phone and librespot's own device is not offered.
+            val soloist = cc.tomko.outify.soloist.SoloistManager.state.value
+                .takeIf { it.ready }?.deviceId
+            val devices = if (soloist == null) response.devices
+            else response.devices.filter { it.id != response.localDeviceId }
+                .map { if (it.id == soloist) it.copy(type = "Smartphone") else it }
             _state.update {
                 it.copy(
-                    devices = response.devices,
-                    localDeviceId = response.localDeviceId,
+                    devices = devices,
+                    localDeviceId = soloist ?: response.localDeviceId,
                     activeDeviceId = response.activeDeviceId,
                     isPlaying = response.isPlaying,
                     loadError = null,

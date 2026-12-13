@@ -97,6 +97,9 @@ class OutifyApplication : Application(), SingletonImageLoader.Factory {
                 .show()
         }
 
+        // Soloist must know whether it is enabled before Spirc decides on auto transfer.
+        cc.tomko.outify.soloist.SoloistManager.init(applicationContext)
+
         appScope.launch {
             LibrespotFfi.libInit(applicationContext)
             spircController.start()

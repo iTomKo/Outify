@@ -200,6 +200,11 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v2
 
+      - name: Build Soloist runtime (arm64)
+        run: |
+          yes | sdkmanager "ndk;29.0.13113456" > /dev/null
+          ./buildSoloistRuntime.sh
+
       - name: Build signed release
         env:
           ANDROID_KEYSTORE_FILE: ${{ github.workspace }}/app/release.keystore

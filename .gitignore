@@ -20,3 +20,4 @@ keystore.properties
 
 # Rust
 rust/**/target/
+soloist/build/

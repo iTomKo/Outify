@@ -94,6 +94,9 @@ fun PlaybackSettingScreen(
         modifier = modifier
     ) {
         item {
+            SoloistSettingsSection()
+        }
+        item {
             SettingsSection(
                 title = stringResource(R.string.section_audio_settings),
                 icon = Icons.Default.Headphones
