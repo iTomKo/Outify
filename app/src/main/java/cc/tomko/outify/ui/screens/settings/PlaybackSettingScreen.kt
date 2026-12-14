@@ -108,6 +108,10 @@ fun PlaybackSettingScreen(
                         icon = { Icon(Icons.Default.HighQuality, contentDescription = null) },
                         options = listOf(
                             DropdownOption(
+                                Bitrate.LOSSLESS,
+                                stringResource(R.string.bitrate_lossless)
+                            ),
+                            DropdownOption(
                                 Bitrate.KBPS320,
                                 stringResource(
                                     R.string.settings_bitrate_value, 320,

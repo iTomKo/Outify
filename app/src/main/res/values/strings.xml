@@ -456,6 +456,7 @@
     <string name="bitrate_very_high">Very high</string>
     <string name="bitrate_high">High</string>
     <string name="bitrate_normal">Normal</string>
+    <string name="bitrate_lossless">Lossless (FLAC, with Spotify Soloist)</string>
     <string name="settings_bitrate_value">%1$dKbps, %2$s</string>
     <string name="order_sequential">Sequential</string>
     <string name="order_episodic">Episodic</string>

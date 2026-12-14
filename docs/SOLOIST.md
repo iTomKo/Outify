@@ -35,6 +35,14 @@ these accounts. Outify runs the official arm64 Linux build on the phone.
     volume keys act on the media stream at once; Spotify is told over the local
     WebSocket. The PCM is not scaled by Soloist's volume (`'V'` packets instead).
 
+## Quality and normalization
+Soloist follows Outify's own settings (Settings → Playback → Audio settings):
+the bitrate choice, including **Lossless** (FLAC up to 24 bit where Spotify
+has it; librespot plays 320 kbps then), and *Normalize audio*. Outify writes
+Spotify's `audio.play_bitrate_enumeration` (2, 3, 4 or 6) and
+`audio.normalize_v2` into Soloist's settings before it starts and restarts a
+running Soloist when they change.
+
 ## Setup (in the app)
 Settings → Playback → Spotify Soloist → *Setup guide*:
 1. Create a Soloist API key on the Spotify for Developers dashboard (Premium).

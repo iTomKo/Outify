@@ -12,6 +12,7 @@ import cc.tomko.outify.core.spirc.SpircController
 import cc.tomko.outify.data.database.AppDatabase
 import cc.tomko.outify.data.repository.SettingsRepository
 import cc.tomko.outify.data.repository.UserProfileCache
+import cc.tomko.outify.playback.model.soloistLevel
 import cc.tomko.outify.utils.ExceptionCollector
 import coil3.ImageLoader
 import coil3.PlatformContext
@@ -99,6 +100,17 @@ class OutifyApplication : Application(), SingletonImageLoader.Factory {
 
         // Soloist must know whether it is enabled before Spirc decides on auto transfer.
         cc.tomko.outify.soloist.SoloistManager.init(applicationContext)
+
+        // Soloist follows Outify's quality (up to lossless) and normalization settings.
+        appScope.launch {
+            kotlinx.coroutines.flow.combine(
+                settingsRepository.bitrate, settingsRepository.normalizePlayback
+            ) { bitrate, normalize -> bitrate to normalize }.collect { (bitrate, normalize) ->
+                cc.tomko.outify.soloist.SoloistManager.setAudioSettings(
+                    bitrate.soloistLevel(), normalize
+                )
+            }
+        }
 
         appScope.launch {
             LibrespotFfi.libInit(applicationContext)

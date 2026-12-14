@@ -65,6 +65,10 @@ object SoloistManager {
         val error: String? = null,
         /** The Connect name Soloist shows up under (Outify's Connect name setting). */
         val deviceName: String = DEFAULT_DEVICE_NAME,
+        /** Spotify's `audio.play_bitrate_enumeration` (Outify's quality setting). */
+        val streamLevel: Int = 4,
+        /** Volume normalization (Outify's setting). */
+        val normalize: Boolean = true,
     ) {
         /** Soloist can take playback right now. */
         val ready: Boolean get() = enabled && running && loggedIn && deviceId != null
@@ -105,6 +109,8 @@ object SoloistManager {
                 hasKey = SoloistRuntime.key(app).isNotEmpty(),
                 account = prefs().getString("account", null),
                 deviceName = deviceName,
+                streamLevel = prefs().getInt("stream_level", 4),
+                normalize = prefs().getBoolean("normalize", true),
             )
         }
         watchNetwork()
@@ -147,6 +153,40 @@ object SoloistManager {
     fun restart() {
         stop()
         start()
+    }
+
+    /**
+     * Outify's quality and normalization settings, for Soloist. It reads them at
+     * start, so a running one is restarted when they change.
+     */
+    fun setAudioSettings(level: Int, normalize: Boolean) {
+        if (!::app.isInitialized) return
+        val current = _state.value
+        if (level == current.streamLevel && normalize == current.normalize) return
+        prefs().edit().putInt("stream_level", level).putBoolean("normalize", normalize).apply()
+        _state.update { it.copy(streamLevel = level, normalize = normalize) }
+        if (process?.isAlive == true) restart()
+    }
+
+    /** Writes quality and normalization into Soloist's settings, before it starts. */
+    private fun applyStreamQuality(dir: File) {
+        val level = _state.value.streamLevel
+        val normalize = _state.value.normalize
+        File(dir, "data/settings/Users").listFiles()?.forEach { user ->
+            val prefsFile = File(user, "prefs")
+            val keep = if (prefsFile.exists()) prefsFile.readLines().filterNot {
+                it.startsWith("audio.play_bitrate_enumeration=") ||
+                    it.startsWith("audio.play_bitrate_non_metered_enumeration=") ||
+                    it.startsWith("audio.normalize_v2=")
+            } else emptyList()
+            runCatching {
+                prefsFile.writeText(
+                    (keep + "audio.play_bitrate_enumeration=$level" +
+                        "audio.play_bitrate_non_metered_enumeration=$level" +
+                        "audio.normalize_v2=$normalize").joinToString("\n") + "\n"
+                )
+            }.onFailure { Log.w(TAG, "cannot set the streaming quality: $it") }
+        }
     }
 
     @Synchronized
@@ -426,6 +466,7 @@ object SoloistManager {
         val key = SoloistRuntime.key(app)
         if (key.isEmpty() || gen != generation) return
         storeKey(dir, key)
+        applyStreamQuality(dir)
         val builder = ProcessBuilder(
             SoloistRuntime.command(app, dir) + listOf(
                 "-n", deviceName,
