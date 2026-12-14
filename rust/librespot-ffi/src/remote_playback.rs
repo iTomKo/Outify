@@ -209,7 +209,12 @@ pub fn validate(roster: &ConnectDevices, command: &Command, local: &str) -> Resu
             .as_ref()
             .ok_or_else(|| Error::invalid_argument("Missing play context"))?;
         play_payload(command)?;
-        if let Some(shuffle) = play.shuffle {
+        // The restriction is the current context's: a different context starts with its own.
+        let same_context = roster
+            .player_state
+            .as_ref()
+            .is_some_and(|p| p.context_uri == play.context_uri);
+        if let (Some(shuffle), true) = (play.shuffle, same_context) {
             let p = roster
                 .player_state
                 .as_ref()

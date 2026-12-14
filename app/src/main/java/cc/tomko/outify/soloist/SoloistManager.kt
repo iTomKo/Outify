@@ -196,6 +196,46 @@ object SoloistManager {
         stopService()
     }
 
+    /**
+     * Soloist is [deviceId] and takes commands over its local socket right now, so a
+     * command for it needs no round trip through Spotify's servers.
+     */
+    fun drivesLocally(deviceId: String?): Boolean =
+        isSoloistDevice(deviceId) && _state.value.loggedIn && socket != null
+
+    /**
+     * A Connect transport [action] (as in `remote_playback.rs`) sent straight to Soloist
+     * (WebSocket API: play, pause, skip_next, skip_prev, seek, set_volume).
+     * False when it has no local counterpart or could not be sent: take Spotify's route then.
+     */
+    fun control(action: String, value: Long? = null): Boolean = when (action) {
+        "resume" -> command("play")
+        "pause" -> command("pause")
+        "skip_next" -> command("skip_next")
+        "skip_prev" -> command("skip_prev")
+        "seek_to" -> value?.let { command("seek", "position_ms" to it) } ?: false
+        // Connect's 0..65535; Soloist's volume follows the phone's media volume.
+        "volume" -> value?.let {
+            setVolumePercent((it * 100.0 / 65535).roundToInt())
+            true
+        } ?: false
+        else -> false
+    }
+
+    /** Starts [uri] (a context or a track) on Soloist. */
+    fun playUri(uri: String): Boolean = command("play", "uri" to uri)
+
+    fun setShuffle(enabled: Boolean): Boolean = command("set_shuffle", "enabled" to enabled)
+
+    /** Spotify's repeat as Soloist takes it: the two switches, the one turned off first. */
+    fun setRepeat(context: Boolean, track: Boolean): Boolean = if (track) {
+        command("set_repeat_context", "enabled" to false) && command("set_repeat_track", "enabled" to true)
+    } else {
+        command("set_repeat_track", "enabled" to false) && command("set_repeat_context", "enabled" to context)
+    }
+
+    fun addToQueue(uri: String): Boolean = command("add_to_queue", "uri" to uri)
+
     /** Sends a command to Soloist's local WebSocket API. */
     fun command(name: String, vararg fields: Pair<String, Any>): Boolean {
         val message = JSONObject().put("type", "command").put("command", name)

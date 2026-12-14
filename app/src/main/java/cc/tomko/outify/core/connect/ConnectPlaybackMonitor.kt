@@ -5,6 +5,7 @@ import cc.tomko.outify.core.model.toPlayableAudio
 import cc.tomko.outify.data.metadata.Metadata
 import cc.tomko.outify.data.repository.CollectionSessionState
 import cc.tomko.outify.playback.PlaybackStateHolder
+import cc.tomko.outify.soloist.SoloistManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -112,6 +113,7 @@ class ConnectPlaybackMonitor @Inject constructor(
     /** true means queued, not confirmed. Dealer state remains authoritative. No retries. */
     fun submit(command: ConnectCommand): Boolean {
         val current = snapshot.value ?: return false
+        soloistLocal(command, current)?.let { return it }
         val validCommand = if (command.action == "play") {
             command.play != null && playbackLoadRoute(current, command.play) is PlaybackRoute.Remote
         } else remoteCommand(current, command.action, command.value) != null
@@ -151,6 +153,33 @@ class ConnectPlaybackMonitor @Inject constructor(
                 }
             }
         }
+        return true
+    }
+
+    /**
+     * The in-app Soloist player has playback: the command goes to it over its local
+     * WebSocket, not through Spotify's servers (no stale-target refusals either, since the
+     * phone is the device). null: not for Soloist, or no local counterpart; take Spotify's route.
+     */
+    private fun soloistLocal(command: ConnectCommand, current: ConnectPlayback): Boolean? {
+        val device = command.target.deviceId
+        if (current.target.deviceId != device || !SoloistManager.drivesLocally(device)) return null
+        if (sessions.current.value?.session != command.target.session) return false
+        val play = command.play
+        val sent = when {
+            // Soloist's play takes only a URI: a start track still goes through Spotify.
+            // Shuffle is a player option there, set before the context starts.
+            command.action == "play" -> {
+                if (play == null || play.trackUri != null || play.contextUri.isBlank()) return null
+                play.shuffle?.let { if (!SoloistManager.setShuffle(it)) return null }
+                SoloistManager.playUri(play.contextUri)
+            }
+            command.action == "volume" -> return SoloistManager.control("volume", command.value)
+            else -> SoloistManager.control(command.action, command.value)
+        }
+        if (!sent) return null
+        _error.value = null
+        holder.applySoloistCommand(device, command.action, command.value)
         return true
     }
 
