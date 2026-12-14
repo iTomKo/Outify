@@ -128,16 +128,49 @@ class ConnectPlaybackMonitor @Inject constructor(
                         check(requestEpoch == epoch.get() && sessions.current.value?.session == command.target.session) {
                             "Playback session changed before remote command"
                         }
-                        check(client.sendConnectCommand(json.encodeToString(command))) { "Remote command rejected" }
+                        try {
+                            check(client.sendConnectCommand(json.encodeToString(command))) { "Remote command rejected" }
+                        } catch (error: IllegalStateException) {
+                            if (!refusedBeforeSending(error)) throw error
+                            // The target moved on between the 500 ms sample and the gesture
+                            // (a reconnect, Soloist restarting, a transfer). Nothing was sent:
+                            // aim once more at the device that has playback now.
+                            val again = retarget(command) ?: return@withContext
+                            check(client.sendConnectCommand(json.encodeToString(again))) { "Remote command rejected" }
+                        }
                     }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 // A failure can follow delivery. Never retry Next or fall back to local Play.
-                if (snapshot.value?.target == command.target) _error.value = error.message
+                // A stale target after the one retry is no error worth a toast: the new
+                // state shows up with the next sample.
+                if (snapshot.value?.target == command.target && !refusedBeforeSending(error)) {
+                    _error.value = error.message
+                }
             }
         }
         return true
+    }
+
+    /** The native guard refused it before any request: the sample was stale (remote_playback.rs). */
+    private fun refusedBeforeSending(error: Throwable): Boolean {
+        val message = error.message ?: return false
+        return "Playback device changed" in message || "Track changed before seek" in message
+    }
+
+    /** [command] for a fresh sample, or null when it no longer applies (playback went local or away). */
+    private fun retarget(command: ConnectCommand): ConnectCommand? {
+        if (command.action == "seek_to") return null // a position in a song that may be gone
+        val fresh = runCatching {
+            json.decodeFromString<ConnectPlayback>(requireNotNull(client.getConnectPlayback()))
+        }.getOrNull() ?: return null
+        if (fresh.target.session != command.target.session) return null
+        val again = if (command.action == "play") {
+            val play = command.play ?: return null
+            (playbackLoadRoute(fresh, play) as? PlaybackRoute.Remote)?.command
+        } else remoteCommand(fresh, command.action, command.value)
+        return again?.takeIf { it.target != command.target }
     }
 }
