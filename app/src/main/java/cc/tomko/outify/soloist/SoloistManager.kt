@@ -212,7 +212,7 @@ object SoloistManager {
     // stream at once (no round trip through Spotify's servers), and Soloist is
     // told so Spotify's apps show the right level. A level set from another
     // Spotify app reaches us as 'V' from libpulse and moves the media volume.
-    // The PCM itself is never scaled by Soloist's volume (see pulse.c).
+    // The PCM itself is never scaled by Soloist's volume (see soloist/pulse).
 
     @Volatile private var lastSentPercent = -1
     /** When the phone's volume last changed here (keys, slider); Soloist's echoes are ignored meanwhile. */

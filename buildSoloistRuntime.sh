@@ -5,7 +5,9 @@
 #  - glibc, libgcc_s and libatomic are Debian trixie's arm64 builds, fetched from
 #    snapshot.debian.org (checked by SHA-1) and byte-patched as documented in
 #    soloist/README.md; the results are checked against known SHA-256 sums.
-#  - libsqlaunch, libsqpulse, libsqaudit and libsqguard are built from soloist/.
+#  - libsqlaunch, libsqpulse, libsqaudit and libsqguard are built from the Rust
+#    workspace in soloist/ (cargo, with the NDK's clang as linker); the byte
+#    patches are applied by its host tool sqpatch.
 #
 # Soloist itself is never bundled: the app downloads it from Spotify's CDN and
 # runs it with the user's own Soloist API key.
@@ -47,41 +49,31 @@ cp "$G/librt.so.1" "$OUT/libsqrt.so"
 cp x-libgcc-s1/usr/lib/aarch64-linux-gnu/libgcc_s.so.1 "$OUT/libsqgcc.so"
 cp x-libatomic1/usr/lib/aarch64-linux-gnu/libatomic.so.1.2.0 "$OUT/libsqatomic.so"
 
-python3 - "$OUT" <<'EOF'
-import sys
-out = sys.argv[1]
-SVC = bytes.fromhex("010000d4")     # svc #0
-ENOSYS = bytes.fromhex("a0048092")  # movn x0, #37 (-ENOSYS)
-def patch(name, edits):
-    path = f"{out}/{name}"
-    data = bytearray(open(path, "rb").read())
-    for off, old, new in edits:
-        assert data[off:off + len(old)] == old, (name, hex(off))
-        data[off:off + len(new)] = new
-    open(path, "wb").write(data)
+export CARGO_TARGET_DIR="$WORK/target"
+# soloist/rust-toolchain.toml pins the toolchain; make sure it has both targets.
+(cd "$ROOT/soloist" && rustup target add aarch64-linux-android aarch64-unknown-linux-gnu >/dev/null)
+
 # Android's app seccomp filter kills on set_robust_list, rseq, clone3, accept.
-patch("libsqld.so", [(0x106f4, SVC, ENOSYS)])
-patch("libsqc.so", [
-    (0x85f4c, SVC, ENOSYS), (0xbfbc8, SVC, ENOSYS), (0xee2f0, SVC, ENOSYS),
-    (0xf0369, b"\x19", b"\x1e"),                            # accept -> accept4
-    (0x166a80, b"/etc/resolv.conf", b"/proc/self/cwd/r"),   # resolver config in the working dir
-])
-EOF
+(cd "$ROOT/soloist" && cargo run --quiet --release -p sqpatch -- "$OUT")
 
 # The patched libc to link against.
 mkdir -p lib && cp "$OUT/libsqc.so" lib/libc.so.6
 
-"$B/clang" --target=aarch64-linux-android26 -O2 -o "$OUT/libsqlaunch.so" "$ROOT/soloist/launch/launch.c"
-"$B/clang" --target=aarch64-linux-gnu -fPIC -shared -nostdlib -O2 \
-    -fvisibility=hidden -fno-stack-protector -fuse-ld=lld \
-    -Wl,-soname,libpulse.so.0 -Wl,--no-undefined \
-    -o "$OUT/libsqpulse.so" "$ROOT/soloist/pulse/pulse.c" lib/libc.so.6
-"$B/clang" --target=aarch64-linux-gnu -fPIC -shared -nostdlib -O2 \
-    -fno-stack-protector -fuse-ld=lld -Wl,-soname,libsqaudit.so \
-    -o "$OUT/libsqaudit.so" "$ROOT/soloist/seccomp/audit.c"
-"$B/clang" --target=aarch64-linux-gnu -fPIC -shared -nostdlib -O2 \
-    -fvisibility=hidden -fno-stack-protector -fuse-ld=lld \
-    -Wl,-soname,libsqguard.so -o "$OUT/libsqguard.so" "$ROOT/soloist/seccomp/guard.c" lib/libc.so.6
+# libsqlaunch: an Android executable.
+(cd "$ROOT/soloist" && \
+    CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$B/aarch64-linux-android26-clang" \
+    cargo build --release -p sqlaunch --target aarch64-linux-android)
+cp "$CARGO_TARGET_DIR/aarch64-linux-android/release/sqlaunch" "$OUT/libsqlaunch.so"
+
+# libsqpulse, libsqaudit, libsqguard: loaded by glibc into Soloist. Their link
+# lines (no start files, sonames, the patched libc) come from each build.rs.
+(cd "$ROOT/soloist" && \
+    CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER="$B/clang" \
+    SQ_GLIBC="$WORK/lib/libc.so.6" \
+    cargo build --release -p sqpulse -p sqaudit -p sqguard --target aarch64-unknown-linux-gnu)
+for lib in pulse audit guard; do
+    cp "$CARGO_TARGET_DIR/aarch64-unknown-linux-gnu/release/libsq$lib.so" "$OUT/libsq$lib.so"
+done
 
 sha256sum -c <<EOF
 6465c95aef505776652e9caf582d54c67b8e6314ae5a26973bd188b8f5d56c8e  $OUT/libsqatomic.so

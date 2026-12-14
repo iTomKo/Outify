@@ -25,7 +25,7 @@ import kotlin.concurrent.thread
  * Soloist's audio, played through an [AudioTrack] on the media stream, so the
  * phone's volume keys act on it directly, like on any local player.
  *
- * Soloist plays through our libpulse.so.0 (soloist/pulse/pulse.c), which writes
+ * Soloist plays through our libpulse.so.0 (soloist/pulse/src/lib.rs), which writes
  * packets to a FIFO: "SQPC", a type byte, three bytes of padding, a little-endian
  * u32 length, then the payload.
  *   H  format: u32 rate, u32 channels, u32 encoding (1 = s16, 2 = float)

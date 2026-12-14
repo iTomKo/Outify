@@ -106,7 +106,7 @@ object SoloistRuntime {
     fun environment(context: Context, dir: File, env: MutableMap<String, String>) {
         val native = native(context)
         env["GLIBC_TUNABLES"] = "glibc.pthread.rseq=0"
-        // Renamed for the launcher, which runs under Android's linker; see launch.c.
+        // Renamed for the launcher, which runs under Android's linker; see soloist/launch/src/main.rs.
         env["SQ_LD_AUDIT"] = File(native, "libsqaudit.so").path
         env["SQ_LD_PRELOAD"] = File(native, "libsqguard.so").path
         env["SSL_CERT_FILE"] = File(dir, "ca.pem").path

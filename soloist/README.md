@@ -1,9 +1,10 @@
 > Adapted for Outify from [Square](https://github.com/Lelonio/Square) by Lelonio
 > (GPL-3.0, like Outify). Names below (SoloistRuntime, SoloistAudio, "Square") refer to
 > Square; in Outify the counterparts live in `app/src/main/java/cc/tomko/outify/soloist/`.
-> Outify's changes: `pulse.c` sends the stream volume as a `'V'` packet instead of scaling
-> the PCM (the app applies it at the output), and `buildSoloistRuntime.sh` rebuilds and
-> checks the whole runtime. See also `docs/SOLOIST.md`.
+> Outify's changes: the libpulse sends the stream volume as a `'V'` packet instead of scaling
+> the PCM (the app applies it at the output), `buildSoloistRuntime.sh` rebuilds and
+> checks the whole runtime, and the native helpers, written in C in Square, are rewritten
+> in Rust (a Cargo workspace here). See also `docs/SOLOIST.md`.
 
 # Soloist on Android
 
@@ -21,13 +22,13 @@ mapped as code. The runtime therefore ships as native libraries, extracted at
 install into the native library dir (`useLegacyPackaging`), from
 `app/src/soloist/jniLibs/arm64-v8a`:
 
-    libsqlaunch.so    launch/launch.c, an Android executable
+    libsqlaunch.so    launch/ (crate sqlaunch), an Android executable
     libsqld.so        glibc 2.41's ld-linux-aarch64.so.1, patched (below)
     libsqc.so         libc.so.6, patched
     libsqm, libsqpthread, libsqdl, libsqrt, libsqgcc, libsqatomic
-    libsqpulse.so     pulse/pulse.c (libpulse.so.0)
-    libsqaudit.so     seccomp/audit.c (LD_AUDIT)
-    libsqguard.so     seccomp/guard.c (LD_PRELOAD)
+    libsqpulse.so     pulse/ (crate sqpulse, libpulse.so.0)
+    libsqaudit.so     audit/ (crate sqaudit, LD_AUDIT)
+    libsqguard.so     guard/ (crate sqguard, LD_PRELOAD)
 
 `SoloistRuntime` keeps in `filesDir/soloist`:
 
@@ -51,7 +52,7 @@ a memory file by path, so the loader is no longer run on `/proc/self/fd/N`;
 that remains the fallback where the mapping itself is refused.
 glibc's `LD_PRELOAD` and `LD_AUDIT` are passed as `SQ_LD_PRELOAD` and
 `SQ_LD_AUDIT`, which the launcher renames just before the exec, so Android's
-own linker, which starts the launcher, does not act on them. `guard.c` takes
+own linker, which starts the launcher, does not act on them. `guard` takes
 `LD_PRELOAD`, `LD_AUDIT` and `LD_LIBRARY_PATH` out of the environment again once
 glibc has read them, and the launcher leaves `SQ_BIN`, `SQ_LOADER` and
 `SQ_LIBRARY_PATH` there: Soloist starts its Crashpad handler by running
@@ -78,13 +79,13 @@ The app sandbox's seccomp filter kills the process (SIGSYS) on
 - The string `/etc/resolv.conf` in libc replaced by `/proc/self/cwd/r`.
 - rseq off through the tunable above.
 
-`audit.c` catches any other SIGSYS, logs `SQSECCOMP syscall=N` and returns
--ENOSYS; `guard.c` keeps that handler from being replaced and SIGSYS from being
+`audit` catches any other SIGSYS, logs `SQSECCOMP syscall=N` and returns
+-ENOSYS; `guard` keeps that handler from being replaced and SIGSYS from being
 blocked.
 
 ## Audio
 
-Soloist dlopens libpulse. `pulse.c` is a libpulse with only what Soloist calls:
+Soloist dlopens libpulse. `pulse` is a libpulse with only what Soloist calls:
 a threaded mainloop, a context and playback streams. Each stream's PCM goes to
 Square over a FIFO as packets (`SQPC`, a type, three bytes of padding, a
 little-endian length, the payload):
@@ -118,25 +119,29 @@ whenever playback moved to another device.
 
 ## Building
 
-The launcher, with the NDK's clang for Android:
+`../buildSoloistRuntime.sh` does all of it. The pieces are one Cargo workspace
+(its own, outside `rust/`, whose lints forbid `unsafe`), built with the NDK's
+clang as linker:
 
-    $B/clang --target=aarch64-linux-android26 -O2 -o libsqlaunch.so launch/launch.c
+| Crate | Output | Target | Notes |
+|---|---|---|---|
+| `launch` | `libsqlaunch.so` | `aarch64-linux-android` | std, runs under Android's linker |
+| `pulse` | `libsqpulse.so` | `aarch64-unknown-linux-gnu` | `no_std` + `alloc` over glibc's malloc; links only the patched `libc.so.6` |
+| `audit` | `libsqaudit.so` | `aarch64-unknown-linux-gnu` | `no_std`, no libc at all (raw system calls) |
+| `guard` | `libsqguard.so` | `aarch64-unknown-linux-gnu` | `no_std`, links only the patched `libc.so.6` |
+| `patch` | `sqpatch` | host | applies and checks the glibc byte patches above |
 
-The rest with the NDK's clang (`B=$ANDROID_SDK/ndk/*/toolchains/llvm/prebuilt/*/bin`) and
-the patched `libc.so.6` to link against:
+By hand (`B=$ANDROID_SDK_ROOT/ndk/<version>/toolchains/llvm/prebuilt/linux-x86_64/bin`):
 
-    $B/clang --target=aarch64-linux-gnu -fPIC -shared -nostdlib -O2 \
-      -fvisibility=hidden -fno-stack-protector -fuse-ld=lld \
-      -Wl,-soname,libpulse.so.0 -Wl,--no-undefined \
-      -o libpulse.so.0 pulse/pulse.c lib/libc.so.6
+    CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$B/aarch64-linux-android26-clang \
+      cargo build --release -p sqlaunch --target aarch64-linux-android
 
-    $B/clang --target=aarch64-linux-gnu -fPIC -shared -nostdlib -O2 \
-      -fno-stack-protector -fuse-ld=lld -Wl,-soname,libsqaudit.so \
-      -o libsqaudit.so seccomp/audit.c
+    CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=$B/clang SQ_GLIBC=<patched libc.so.6> \
+      cargo build --release -p sqpulse -p sqaudit -p sqguard --target aarch64-unknown-linux-gnu
 
-    $B/clang --target=aarch64-linux-gnu -fPIC -shared -nostdlib -O2 \
-      -fvisibility=hidden -fno-stack-protector -fuse-ld=lld \
-      -Wl,-soname,libsqguard.so -o libsqguard.so seccomp/guard.c lib/libc.so.6
+The glibc-side link lines (`-nostdlib`, sonames, `--no-undefined`, the patched
+libc) come from each crate's `build.rs`. The libc crate is not used there: it
+would put `-lc -lm -lrt -lpthread` on the line and find the build machine's.
 
 ## Licences
 
@@ -148,7 +153,8 @@ the patched `libc.so.6` to link against:
   "glibc patches" above, applied to the built ld.so and libc.so.6.
 - `libsqgcc.so`, `libsqatomic.so`: libgcc_s and libatomic from the same Debian
   release, under the GPL-3.0 with the GCC Runtime Library Exception.
-- `pulse.c`, `audit.c`, `guard.c`, `launch.c`: Square's own.
+- `pulse`, `audit`, `guard`, `launch`: Square's own (there in C), rewritten in Rust for
+  Outify; GPL-3.0.
 - Soloist itself is Spotify's: never redistributed here, downloaded from
   Spotify's CDN on the user's device, and used with the user's own key under
   Spotify's terms for Soloist.

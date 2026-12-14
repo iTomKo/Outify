@@ -1,0 +1,34 @@
+# The native side of running Spotify Soloist inside the app (see README.md).
+# Its own workspace: these crates talk to the kernel, glibc and Soloist through
+# raw pointers and cannot live under rust/'s `unsafe_code = "forbid"`.
+#
+#   launch  libsqlaunch.so  Android executable (aarch64-linux-android)
+#   pulse   libsqpulse.so   libpulse.so.0 for glibc (aarch64-unknown-linux-gnu)
+#   audit   libsqaudit.so   LD_AUDIT module, no libc at all
+#   guard   libsqguard.so   LD_PRELOAD for glibc
+#   patch   sqpatch         host tool: the documented byte patches to glibc
+#
+# Built by ../buildSoloistRuntime.sh.
+[workspace]
+members = ["launch", "pulse", "audit", "guard", "patch"]
+resolver = "3"
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.88"
+license = "GPL-3.0-or-later"
+publish = false
+
+[workspace.dependencies]
+libc = { version = "0.2.180", default-features = false }
+
+[profile.release]
+panic = "abort"
+opt-level = 2
+lto = true
+codegen-units = 1
+strip = true
+debug = false
+
+[profile.dev]
+panic = "abort"

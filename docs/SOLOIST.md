@@ -13,7 +13,8 @@ these accounts. Outify runs the official arm64 Linux build on the phone.
 
 ## How it works
 - **Runtime** (`soloist/`, `buildSoloistRuntime.sh`): Debian's arm64 glibc,
-  byte-patched for Android's app seccomp filter, ships as `libsq*.so` in the APK.
+  byte-patched for Android's app seccomp filter, ships as `libsq*.so` in the APK;
+  the helpers around it are a Rust workspace in `soloist/`.
   `libsqlaunch` maps Soloist from a memfd (app data is not executable) and starts
   it under that glibc. `libsqpulse` is a minimal `libpulse.so.0` that hands the
   PCM to the app over a FIFO. This part is adapted from
