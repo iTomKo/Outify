@@ -58,9 +58,11 @@ static FIFO: Global<Fifo> = Global::new(Fifo { fd: -2 });
 static FIFO_LOCK: Lock = Lock::new_static();
 
 fn fifo() -> c_int {
-    // SAFETY: opened once, from the first stream; the FIFO's open blocks
-    // until the app reads, as it did in C.
-    unsafe {
+    // Under FIFO_LOCK, so two streams starting together cannot both open it.
+    // The open blocks until the app reads; writers wait on the lock meanwhile.
+    FIFO_LOCK.lock();
+    // SAFETY: only touched with FIFO_LOCK held.
+    let fd = unsafe {
         let f = FIFO.get();
         if (*f).fd == -2 {
             (*f).fd = match env(c"SQUARE_PCM_FIFO") {
@@ -69,7 +71,9 @@ fn fifo() -> c_int {
             };
         }
         (*f).fd
-    }
+    };
+    FIFO_LOCK.unlock();
+    fd
 }
 
 fn write_all(fd: c_int, mut data: &[u8]) -> bool {

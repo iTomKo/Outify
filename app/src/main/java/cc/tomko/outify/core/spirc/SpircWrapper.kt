@@ -320,6 +320,8 @@ class SpircWrapper @Inject constructor(
 
     override fun setQueue(uris: Array<String>, playingTrackUri: String?): Boolean {
         if (!requireReady("setQueue")) return false
+        // Hidden librespot would be edited instead of Soloist's queue, and activating it steals playback.
+        if (SoloistManager.isEnabled()) return false
         // Remote queue editing is not implemented; it must not steal playback.
         if (connectPlayback.snapshot.value?.let { it.isLocal || it.target.deviceId.isBlank() } != true) return false
 
@@ -331,6 +333,8 @@ class SpircWrapper @Inject constructor(
     @Synchronized
     override fun localLoad(uri: String): Boolean {
         if (!requireReady("localLoad")) return false
+        // Hidden librespot would be edited instead of Soloist's queue, and activating it steals playback.
+        if (SoloistManager.isEnabled()) return false
         if (connectPlayback.snapshot.value?.let { it.isLocal || it.target.deviceId.isBlank() } != true) return false
         playByUser()
 
@@ -412,6 +416,8 @@ class SpircWrapper @Inject constructor(
     override fun addToQueue(spotifyUri: String?): Boolean {
         if (!playbackStateHolder.localPlaybackAllowed) return false
         if (!requireReady("addToQueue")) return false
+        // Hidden librespot would be edited instead of Soloist's queue, and activating it steals playback.
+        if (SoloistManager.isEnabled()) return false
 
         // TODO: cache in kotlin, so we can have faster UX
         return Spirc.addToQueue(spotifyUri)

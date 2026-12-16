@@ -34,6 +34,8 @@ object SoloistDownload {
      * Blocking. [onProgress] gets 0..1 (or null while the size is unknown).
      * Returns whether a binary is in place afterwards.
      */
+    // Synchronized: the initial download, the daily check and an expired-build refresh share one temp file.
+    @Synchronized
     fun fetch(context: Context, force: Boolean = false, onProgress: (Float?) -> Unit = {}): Boolean {
         val prefs = prefs(context)
         val binary = SoloistRuntime.binary(context)
@@ -55,9 +57,13 @@ object SoloistDownload {
                 val counted = Counting(body.byteStream()) { read ->
                     onProgress(total?.let { (read.toFloat() / it).coerceIn(0f, 1f) })
                 }
-                if (!untar(GZIPInputStream(counted), "soloist", tmp)) error("no soloist in the archive")
-                tmp.setReadable(true, true)
-                if (!tmp.renameTo(binary)) error("could not put the binary in place")
+                try {
+                    if (!untar(GZIPInputStream(counted), "soloist", tmp)) error("no soloist in the archive")
+                    tmp.setReadable(true, true)
+                    if (!tmp.renameTo(binary)) error("could not put the binary in place")
+                } finally {
+                    tmp.delete() // a no-op after the rename; removes a half-written file otherwise
+                }
                 prefs.edit().putString("last_modified", response.header("Last-Modified")).apply()
                 Log.i(TAG, "Soloist downloaded (${binary.length()} bytes)")
             }
