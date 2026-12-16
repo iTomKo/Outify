@@ -117,6 +117,29 @@ let go of, and mainloops and contexts are not freed (a stream let go of after
 them still reaches them); freed memory read there crashed Soloist (SIGSEGV)
 whenever playback moved to another device.
 
+## Limitations and what is missing for a full client
+
+While Soloist is enabled it *is* the phone's Connect device and librespot's own
+device is hidden. Playback features therefore have to be routed to Soloist
+(`SpircWrapper.loadOnSoloist`, `routeRemote`); hidden librespot must not be
+edited or activated for them.
+
+Done: start a context or track on Soloist (`SpClient.playOnDevice`), transport
+commands, volume, seek, shuffle and repeat (Connect commands to its device).
+
+Not done, in the order they would matter:
+
+1. **Queue.** `addToQueue`, `setQueue` and play next are refused while Soloist is
+   on (they would edit hidden librespot). Needs an `add_to_queue` Connect
+   command to the Soloist device, and for play next / replace / remove the
+   queue's current revision (`set_queue` takes `queue_revision`, `next_tracks`,
+   `prev_tracks`), read from the Connect state.
+2. **Reading the Soloist queue.** The queue sheet and "next tracks" read
+   librespot's state, which is empty while Soloist plays.
+3. **Local files.** `localLoad` is refused: Soloist cannot play local files.
+4. **Errors.** A play that Spotify refuses is only reported as a toast.
+5. **Not verified for every account type or on every device.**
+
 ## Building
 
 `../buildSoloistRuntime.sh` does all of it. The pieces are one Cargo workspace
