@@ -165,4 +165,6 @@
     <string name="player_speed_set">Nastavená rychlost • %1$s</string>
     <string name="player_speed_seconds">%.1f vteřin</string>
     <string name="player_previous_tracks">Předchozí skladby</string>
+    <string name="home_show_more">Zobrazit více</string>
+    <string name="home_show_less">Zobrazit méně</string>
 </resources>

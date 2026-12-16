@@ -9,6 +9,8 @@
     <string name="home_partial_feed">Some recommendations could not be loaded. Your available music is still here.</string>
     <string name="home_feed_error">Recommendations could not be loaded. Try again in a moment.</string>
     <string name="home_quick_picks_empty">Your recent music and a mix of saved tracks will appear here.</string>
+    <string name="home_show_more">Show more</string>
+    <string name="home_show_less">Show less</string>
     <string name="home_feed_empty">Nothing here yet</string>
     <string name="home_feed_empty_description">Listen to some music or save a few tracks, then refresh your home.</string>
     <string name="home_source_description">Album recommendations and shelves come from Spotify. Quick picks combine recent items with a varied mix of your saved tracks.</string>

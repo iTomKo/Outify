@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.filled.NoAccounts
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
@@ -40,12 +42,19 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -81,6 +90,18 @@ fun SharedTransitionScope.HomeScreen(
     val metadata by viewModel.trackMetadata.collectAsState()
     val likedIds by viewModel.likedIds.collectAsState()
     val tracks = metadata.takeIf { it.lease == state.lease }?.tracks.orEmpty()
+    val listState = rememberLazyListState()
+    var showAllQuickPicks by rememberSaveable { mutableStateOf(false) }
+    var collapseQuickPicks by remember { mutableStateOf(false) }
+
+    LaunchedEffect(collapseQuickPicks) {
+        if (collapseQuickPicks) {
+            // header, jam, optional warning and quick title precede the quick picks block
+            listState.animateScrollToItem(if (state.error != null || state.partial) 4 else 3)
+            collapseQuickPicks = false
+        }
+    }
+
     val open: (HomeItem) -> Unit = { item ->
         if (viewModel.isCurrent(state.lease)) {
             val route = when (item.kind) {
@@ -121,31 +142,38 @@ fun SharedTransitionScope.HomeScreen(
                 .padding(top = padding.calculateTopPadding()),
         ) {
             LazyColumn(
+                state = listState,
                 contentPadding = PaddingValues(bottom = ScreenBottomPadding + 24.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp), modifier = Modifier.fillMaxSize()
             ) {
                 item(key = "header") {
-                    HomeHeader(
-                        username,
-                        avatar,
-                        { backStack.add(Route.SettingsScreen) },
-                        { backStack.add(Route.SettingsScreen) })
+                    Box(Modifier.animateItem()) {
+                        HomeHeader(
+                            username,
+                            avatar,
+                            { backStack.add(Route.SettingsScreen) },
+                            { backStack.add(Route.SettingsScreen) })
+                    }
                 }
                 item(key = "jam") {
                     HomeJamCard(
                         jam = jam,
                         onClick = onShowJam,
-                        modifier = Modifier.padding(horizontal = 24.dp)
+                        modifier = Modifier
+                            .padding(horizontal = 24.dp)
+                            .animateItem()
                     )
                 }
                 when {
                     state.lease == null -> item(key = "login") {
-                        HomeMessage(
-                            title = stringResource(if (loggedIn) R.string.home_connecting else R.string.connect_to_spotify),
-                            message = stringResource(if (loggedIn) R.string.home_connecting_description else R.string.home_playback_login_description),
-                            action = stringResource(if (loggedIn) R.string.common_retry else R.string.connect_to_spotify),
-                            onClick = { if (loggedIn) viewModel.retry() else backStack.add(Route.SettingsScreen) },
-                        )
+                        Box(Modifier.animateItem()) {
+                            HomeMessage(
+                                title = stringResource(if (loggedIn) R.string.home_connecting else R.string.connect_to_spotify),
+                                message = stringResource(if (loggedIn) R.string.home_connecting_description else R.string.home_playback_login_description),
+                                action = stringResource(if (loggedIn) R.string.common_retry else R.string.connect_to_spotify),
+                                onClick = { if (loggedIn) viewModel.retry() else backStack.add(Route.SettingsScreen) },
+                            )
+                        }
                     }
 
                     else -> {
@@ -153,7 +181,9 @@ fun SharedTransitionScope.HomeScreen(
                             Surface(
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier.padding(horizontal = 24.dp)
+                                modifier = Modifier
+                                    .padding(horizontal = 24.dp)
+                                    .animateItem()
                             ) {
                                 Row(
                                     Modifier.padding(16.dp),
@@ -168,11 +198,17 @@ fun SharedTransitionScope.HomeScreen(
                                 }
                             }
                         }
-                        item(key = "quick_title") { SectionTitle(stringResource(R.string.home_quick_picks)) }
+                        item(key = "quick_title") {
+                            Box(Modifier.animateItem()) {
+                                SectionTitle(stringResource(R.string.home_quick_picks))
+                            }
+                        }
                         if (state.quickPicks.isNotEmpty()) item(key = "quick_picks") {
+                            val collapsed = !showAllQuickPicks && state.quickPicks.size > 5
+                            val visibleQuickPicks = if (collapsed) state.quickPicks.take(5) else state.quickPicks
                             // Horizontal scrolling would intercept the configured left/right swipe actions.
-                            Column {
-                                state.quickPicks.forEach { item ->
+                            Column(Modifier.animateItem()) {
+                                visibleQuickPicks.forEach { item ->
                                     key(item.uri) {
                                         if (item.kind == "track") trackRow(item)
                                         else Box(
@@ -189,49 +225,127 @@ fun SharedTransitionScope.HomeScreen(
                                         }
                                     }
                                 }
+                                if (collapsed) {
+                                    Box(Modifier.fillMaxWidth()) {
+                                        val peek = state.quickPicks[5]
+                                        // This child determines the height; the overlay matches it.
+                                        key(peek.uri) {
+                                            if (peek.kind == "track") trackRow(peek)
+                                            else Box(
+                                                Modifier.padding(
+                                                    horizontal = 24.dp,
+                                                    vertical = 4.dp
+                                                )
+                                            ) {
+                                                QuickPick(
+                                                    peek,
+                                                    playing && current?.uri == peek.uri,
+                                                    { play(peek) },
+                                                    { open(peek) })
+                                            }
+                                        }
+                                        Box(
+                                            Modifier
+                                                .matchParentSize()
+                                                .background(
+                                                    Brush.verticalGradient(
+                                                        colors = listOf(
+                                                            Color.Transparent,
+                                                            MaterialTheme.colorScheme.surface,
+                                                            MaterialTheme.colorScheme.surface
+                                                        )
+                                                    )
+                                                )
+                                                .clickable { showAllQuickPicks = true },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            TextButton(
+                                                onClick = { showAllQuickPicks = true },
+                                                shapes = ButtonDefaults.shapes(),
+                                                contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MediumContainerHeight),
+                                            ) {
+                                                Text(
+                                                    stringResource(R.string.home_show_more),
+                                                    style = MaterialTheme.typography.labelLargeEmphasized
+                                                )
+                                            }
+                                        }
+                                    }
+                                } else if (state.quickPicks.size > 5) {
+                                    TextButton(
+                                        onClick = {
+                                            collapseQuickPicks = true
+                                            showAllQuickPicks = false
+                                        },
+                                        shapes = ButtonDefaults.shapes(),
+                                        contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MediumContainerHeight),
+                                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                                    ) {
+                                        Text(
+                                            stringResource(R.string.home_show_less),
+                                            style = MaterialTheme.typography.labelLargeEmphasized
+                                        )
+                                    }
+                                }
                             }
                         } else if (state.refreshing) item(key = "quick_loading") {
-                            Column { repeat(3) { SwipeableTrackRowConfigured(track = null) } }
+                            Column(Modifier.animateItem()) { repeat(3) { SwipeableTrackRowConfigured(track = null) } }
                         }
                         else item(key = "quick_empty") {
                             Text(
                                 stringResource(R.string.home_quick_picks_empty),
-                                Modifier.padding(horizontal = 24.dp),
+                                Modifier
+                                    .padding(horizontal = 24.dp)
+                                    .animateItem(),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
 
                         if (state.pickedAlbums.isNotEmpty() || state.refreshing) {
-                            item(key = "albums_title") { SectionTitle(stringResource(R.string.home_picked_albums)) }
+                            item(key = "albums_title") {
+                                Box(Modifier.animateItem()) {
+                                    SectionTitle(stringResource(R.string.home_picked_albums))
+                                }
+                            }
                             item(key = "albums") {
-                                if (state.pickedAlbums.isEmpty()) HomeSkeleton()
-                                else HomeShelf(state.pickedAlbums, open, play, trackRow)
+                                Box(Modifier.animateItem()) {
+                                    if (state.pickedAlbums.isEmpty()) HomeSkeleton()
+                                    else HomeShelf(state.pickedAlbums, open, play, trackRow)
+                                }
                             }
                         }
                         state.sections.forEach { section ->
-                            item(key = "title-${section.id}") { SectionTitle(section.title) }
+                            item(key = "title-${section.id}") {
+                                Box(Modifier.animateItem()) { SectionTitle(section.title) }
+                            }
                             item(key = "shelf-${section.id}") {
-                                HomeShelf(
-                                    section.items,
-                                    open,
-                                    play,
-                                    trackRow
-                                )
+                                Box(Modifier.animateItem()) {
+                                    HomeShelf(
+                                        section.items,
+                                        open,
+                                        play,
+                                        trackRow
+                                    )
+                                }
                             }
                         }
                         if (!state.hasContent && !state.refreshing && state.error == null) item(key = "empty") {
-                            HomeMessage(
-                                stringResource(R.string.home_feed_empty),
-                                stringResource(R.string.home_feed_empty_description),
-                                stringResource(R.string.common_retry),
-                                viewModel::refresh
-                            )
+                            Box(Modifier.animateItem()) {
+                                HomeMessage(
+                                    stringResource(R.string.home_feed_empty),
+                                    stringResource(R.string.home_feed_empty_description),
+                                    stringResource(R.string.common_retry),
+                                    viewModel::refresh
+                                )
+                            }
                         }
                         item(key = "source") {
                             Text(
                                 stringResource(R.string.home_source_description),
-                                Modifier.padding(horizontal = 24.dp),
+                                Modifier
+                                    .padding(horizontal = 24.dp)
+                                    .animateItem(),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
