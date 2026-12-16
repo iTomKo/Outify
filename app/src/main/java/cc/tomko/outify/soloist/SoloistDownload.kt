@@ -101,6 +101,13 @@ object SoloistDownload {
         return false
     }
 
+    /** Size and short digest of the installed binary, for the debug screen; null when none is installed. */
+    fun installedSummary(context: Context): String? {
+        val binary = SoloistRuntime.binary(context).takeIf { it.exists() } ?: return null
+        val digest = prefs(context).getString("sha256", null)?.take(12) ?: "?"
+        return "${binary.length()} bytes, sha256 $digest"
+    }
+
     internal fun sha256(file: File): String {
         val digest = java.security.MessageDigest.getInstance("SHA-256")
         file.inputStream().use { input ->
