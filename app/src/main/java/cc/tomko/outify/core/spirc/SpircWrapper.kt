@@ -131,38 +131,21 @@ class SpircWrapper @Inject constructor(
         SoloistManager.ensureService()
         val body = json.encodeToString(play)
         scope.launch(Dispatchers.IO) {
-            // Soloist enabled but still starting (or reconnecting): wait for it rather than
-            // falling back to librespot, which is what fails for these accounts.
-            val ready = withTimeoutOrNull(15_000) { SoloistManager.state.first { it.ready } }
-            val deviceId = ready?.deviceId
-            if (deviceId == null) {
-                withContext(Dispatchers.Main) {
-                    android.widget.Toast.makeText(
-                        context,
-                        context.getString(
-                            cc.tomko.outify.R.string.soloist_play_failed,
-                            context.getString(cc.tomko.outify.R.string.soloist_not_ready)
-                        ),
-                        android.widget.Toast.LENGTH_LONG
-                    ).show()
-                }
-                return@launch
+            val result = playOnSoloist(
+                state = SoloistManager.state,
+                remoteDeviceId = { connectPlayback.snapshot.value?.takeIf { it.isRemote }?.target?.deviceId },
+                playOnDevice = { spClient.playOnDevice(it, body) },
+            )
+            val failure = when (result) {
+                SoloistPlayResult.NotReady -> context.getString(cc.tomko.outify.R.string.soloist_not_ready)
+                is SoloistPlayResult.Failed -> result.error ?: "?"
+                else -> return@launch
             }
-            var lastError: String? = null
-            // Right after Soloist signed in, Spotify may not know the device yet (404/502).
-            for (attempt in 0 until 6) {
-                try {
-                    if (spClient.playOnDevice(deviceId, body)) return@launch
-                } catch (error: Exception) {
-                    lastError = error.message
-                    Log.w(TAG, "play on Soloist failed (try ${attempt + 1}): ${error.message}")
-                }
-                delay(750L * (attempt + 1))
-            }
+            Log.w(TAG, "play on Soloist: $result")
             withContext(Dispatchers.Main) {
                 android.widget.Toast.makeText(
                     context,
-                    context.getString(cc.tomko.outify.R.string.soloist_play_failed, lastError ?: "?"),
+                    context.getString(cc.tomko.outify.R.string.soloist_play_failed, failure),
                     android.widget.Toast.LENGTH_LONG
                 ).show()
             }

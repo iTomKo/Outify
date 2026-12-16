@@ -82,13 +82,59 @@ object SoloistRuntime {
         if (pem.isNotEmpty()) out.writeText(pem.toString())
     }
 
-    fun key(context: Context): String =
-        File(home(context), "key").takeIf { it.exists() }?.readText()?.trim().orEmpty()
+    private const val KEY_ALIAS = "outify_soloist_key"
 
-    /** The user's own Soloist API key, kept only in the app's private data. */
+    private fun cipherKey(): javax.crypto.SecretKey {
+        val store = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey(KEY_ALIAS, null) as? javax.crypto.SecretKey)?.let { return it }
+        return javax.crypto.KeyGenerator.getInstance("AES", "AndroidKeyStore").apply {
+            init(
+                android.security.keystore.KeyGenParameterSpec.Builder(
+                    KEY_ALIAS,
+                    android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or
+                        android.security.keystore.KeyProperties.PURPOSE_DECRYPT
+                )
+                    .setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .build()
+            )
+        }.generateKey()
+    }
+
+    /** The API key, encrypted with a hardware-backed Keystore key (file: 12-byte IV + ciphertext). */
+    fun key(context: Context): String {
+        val dir = home(context)
+        val plain = File(dir, "key")
+        val encrypted = File(dir, "key.enc")
+        if (plain.exists()) { // migrate a key stored by an earlier version
+            val legacy = plain.readText().trim()
+            if (legacy.isNotEmpty()) setKey(context, legacy)
+            plain.delete()
+        }
+        if (!encrypted.exists()) return ""
+        return runCatching {
+            val bytes = encrypted.readBytes()
+            val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding").apply {
+                init(javax.crypto.Cipher.DECRYPT_MODE, cipherKey(), javax.crypto.spec.GCMParameterSpec(128, bytes, 0, 12))
+            }
+            String(cipher.doFinal(bytes, 12, bytes.size - 12))
+        }.getOrElse {
+            Log.w(TAG, "stored key unreadable, asking for it again: $it")
+            encrypted.delete()
+            ""
+        }
+    }
+
+    /** The user's own Soloist API key, encrypted and kept only in the app's private data. */
     fun setKey(context: Context, key: String) {
-        val file = File(home(context).apply { mkdirs() }, "key")
-        if (key.isBlank()) file.delete() else file.writeText(key.trim())
+        val dir = home(context).apply { mkdirs() }
+        File(dir, "key").delete()
+        val file = File(dir, "key.enc")
+        if (key.isBlank()) { file.delete(); return }
+        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding").apply {
+            init(javax.crypto.Cipher.ENCRYPT_MODE, cipherKey())
+        }
+        file.writeBytes(cipher.iv + cipher.doFinal(key.trim().toByteArray()))
     }
 
     /** The launcher, which maps Soloist from a memfd, then glibc's loader on it. */

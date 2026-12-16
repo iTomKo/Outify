@@ -331,10 +331,18 @@ object SoloistManager {
         SoloistRuntime.environment(app, dir, builder.environment())
         val setup = builder.start()
         setup.outputStream.use { it.write((key + "\n").toByteArray()) }
-        val output = setup.inputStream.bufferedReader().readText()
-        val ok = setup.waitFor(20, TimeUnit.SECONDS) && setup.exitValue() == 0
+        // readText() would block until EOF and defeat the timeout, so stdout is drained on its own thread.
+        var output = ""
+        val reader = thread(isDaemon = true, name = "soloist-setup-out") {
+            output = runCatching { setup.inputStream.bufferedReader().use { it.readText() } }.getOrDefault("")
+        }
+        val ok = try {
+            setup.waitFor(20, TimeUnit.SECONDS) && setup.exitValue() == 0
+        } finally {
+            if (setup.isAlive) setup.destroyForcibly().waitFor()
+            reader.join(2_000)
+        }
         if (!ok) {
-            setup.destroyForcibly()
             throw IllegalStateException("Soloist did not accept the API key: " + output.lines().lastOrNull { it.isNotBlank() }.orEmpty())
         }
         prefs().edit().putString("stored_key", digest).apply()
