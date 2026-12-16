@@ -153,6 +153,31 @@ class SpircWrapper @Inject constructor(
         return true
     }
 
+    /**
+     * Appends [uris] to Soloist's own queue, in the background. null: Soloist is off, take the
+     * normal route. false: it is on but cannot take commands right now.
+     */
+    private fun queueOnSoloist(uris: List<String>): Boolean? {
+        if (!SoloistManager.isEnabled()) return null
+        val deviceId = SoloistManager.state.value.takeIf { it.ready }?.deviceId
+        if (deviceId == null || uris.isEmpty()) return false
+        scope.launch(Dispatchers.IO) {
+            if (!addAllToQueue(deviceId, uris, spClient::addToQueueOnDevice)) {
+                withContext(Dispatchers.Main) {
+                    android.widget.Toast.makeText(
+                        context,
+                        context.getString(
+                            cc.tomko.outify.R.string.soloist_play_failed,
+                            "could not add to the queue"
+                        ),
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+        return true
+    }
+
     /** Tells the user when Spotify refused librespot the audio key (librespot #1649). */
     private fun watchAudioKey() {
         scope.launch(Dispatchers.IO) {
@@ -319,9 +344,9 @@ class SpircWrapper @Inject constructor(
     }
 
     override fun setQueue(uris: Array<String>, playingTrackUri: String?): Boolean {
+        // With Soloist on, its queue is the real one; hidden librespot must not be edited or activated.
+        queueOnSoloist(uris.toList())?.let { return it }
         if (!requireReady("setQueue")) return false
-        // Hidden librespot would be edited instead of Soloist's queue, and activating it steals playback.
-        if (SoloistManager.isEnabled()) return false
         // Remote queue editing is not implemented; it must not steal playback.
         if (connectPlayback.snapshot.value?.let { it.isLocal || it.target.deviceId.isBlank() } != true) return false
 
@@ -332,9 +357,9 @@ class SpircWrapper @Inject constructor(
 
     @Synchronized
     override fun localLoad(uri: String): Boolean {
-        if (!requireReady("localLoad")) return false
-        // Hidden librespot would be edited instead of Soloist's queue, and activating it steals playback.
+        // A local file cannot be played by Soloist, and activating hidden librespot would steal playback.
         if (SoloistManager.isEnabled()) return false
+        if (!requireReady("localLoad")) return false
         if (connectPlayback.snapshot.value?.let { it.isLocal || it.target.deviceId.isBlank() } != true) return false
         playByUser()
 
@@ -414,10 +439,9 @@ class SpircWrapper @Inject constructor(
      * @return `true` if loaded successfully
      */
     override fun addToQueue(spotifyUri: String?): Boolean {
+        if (SoloistManager.isEnabled()) return spotifyUri != null && queueOnSoloist(listOf(spotifyUri)) == true
         if (!playbackStateHolder.localPlaybackAllowed) return false
         if (!requireReady("addToQueue")) return false
-        // Hidden librespot would be edited instead of Soloist's queue, and activating it steals playback.
-        if (SoloistManager.isEnabled()) return false
 
         // TODO: cache in kotlin, so we can have faster UX
         return Spirc.addToQueue(spotifyUri)
@@ -603,6 +627,8 @@ class SpircWrapper @Inject constructor(
      * @return `true` if successful
      */
     override suspend fun playNext(trackUri: String): Boolean {
+        // Connect cannot insert at the front of a queue, so on Soloist it goes after what is queued already.
+        queueOnSoloist(listOf(trackUri))?.let { return it }
         return try {
             withContext(Dispatchers.IO) {
                 val nextTracks: List<QueueTrackDto> = nextTracks()

@@ -641,6 +641,24 @@ pub async fn play_on_device(
     device_id: String,
     play: crate::remote_playback::Play,
 ) -> Result<(), librespot_core::Error> {
+    device_command(device_id, "play", Some(play), None).await
+}
+
+/// Appends a track or episode to the queue of another Connect device (the Soloist
+/// player), which must be the one playing.
+pub async fn add_to_queue_on_device(
+    device_id: String,
+    uri: String,
+) -> Result<(), librespot_core::Error> {
+    device_command(device_id, "add_to_queue", None, Some(uri)).await
+}
+
+async fn device_command(
+    device_id: String,
+    action: &str,
+    play: Option<crate::remote_playback::Play>,
+    queue_uri: Option<String>,
+) -> Result<(), librespot_core::Error> {
     let (spirc, generation, identity) = device_runtime(None)?;
     let local = spirc.session().device_id().to_owned();
     if device_id.is_empty() || device_id == local {
@@ -655,9 +673,10 @@ pub async fn play_on_device(
             device_id,
             track_key: String::new(),
         },
-        action: "play".to_owned(),
+        action: action.to_owned(),
         value: None,
-        play: Some(play),
+        play,
+        queue_uri,
     };
     let (method, endpoint, body) = crate::remote_playback::wire(&command, &local)?;
     let guard = || {

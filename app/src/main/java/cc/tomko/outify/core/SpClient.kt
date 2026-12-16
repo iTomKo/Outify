@@ -97,6 +97,9 @@ class SpClient @Inject constructor() {
     /** Starts [playJson] ([cc.tomko.outify.core.connect.ConnectPlay]) on another Connect device, active or not. */
     external fun playOnDevice(deviceId: String, playJson: String): Boolean
 
+    /** Appends a track or episode [uri] to the queue of another Connect device (the Soloist player). */
+    external fun addToQueueOnDevice(deviceId: String, uri: String): Boolean
+
     /** Whether Spotify refused the audio key of the last track librespot tried to load. */
     external fun audioKeyRefused(): Boolean
 

@@ -48,3 +48,10 @@ internal suspend fun playOnSoloist(
     }
     return SoloistPlayResult.Failed(lastError)
 }
+
+/** Appends [uris] to the queue of [deviceId] in order; stops at the first one Spotify refuses. */
+internal fun addAllToQueue(
+    deviceId: String,
+    uris: List<String>,
+    add: (deviceId: String, uri: String) -> Boolean,
+): Boolean = uris.isNotEmpty() && uris.all { runCatching { add(deviceId, it) }.getOrDefault(false) }

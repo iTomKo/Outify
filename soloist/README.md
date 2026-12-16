@@ -120,25 +120,36 @@ whenever playback moved to another device.
 ## Limitations and what is missing for a full client
 
 While Soloist is enabled it *is* the phone's Connect device and librespot's own
-device is hidden. Playback features therefore have to be routed to Soloist
-(`SpircWrapper.loadOnSoloist`, `routeRemote`); hidden librespot must not be
-edited or activated for them.
+device is hidden, so every playback feature has to be routed to Soloist
+(`SpircWrapper`: `loadOnSoloist`, `queueOnSoloist`, `routeRemote`). Hidden
+librespot is never edited or activated for them.
 
-Done: start a context or track on Soloist (`SpClient.playOnDevice`), transport
-commands, volume, seek, shuffle and repeat (Connect commands to its device).
+Done:
 
-Not done, in the order they would matter:
+- Start a context or track (`SpClient.playOnDevice`), transport commands,
+  volume, seek, shuffle and repeat (Connect commands to the Soloist device).
+- Add to queue (`SpClient.addToQueueOnDevice`, the `add_to_queue` Connect
+  command with a `provider: queue` track).
 
-1. **Queue.** `addToQueue`, `setQueue` and play next are refused while Soloist is
-   on (they would edit hidden librespot). Needs an `add_to_queue` Connect
-   command to the Soloist device, and for play next / replace / remove the
-   queue's current revision (`set_queue` takes `queue_revision`, `next_tracks`,
-   `prev_tracks`), read from the Connect state.
-2. **Reading the Soloist queue.** The queue sheet and "next tracks" read
-   librespot's state, which is empty while Soloist plays.
-3. **Local files.** `localLoad` is refused: Soloist cannot play local files.
-4. **Errors.** A play that Spotify refuses is only reported as a toast.
-5. **Not verified for every account type or on every device.**
+Known gaps, in the order they would matter:
+
+1. **Play next.** Connect has no "insert at front" without the queue's current
+   revision (`set_queue` needs `queue_revision`, `next_tracks`, `prev_tracks`),
+   which Outify does not read from the Soloist device. Play next therefore
+   appends after the tracks already queued. To fix it: read the device's queue
+   and revision from the Connect state, then send `set_queue`.
+2. **Replace or reorder the queue.** `setQueue` (saved queues) appends the
+   tracks after the playing one instead of replacing the queue, for the same
+   reason as above. Removing a queued track is not possible either.
+3. **Reading the Soloist queue.** The queue sheet and "next tracks" read
+   librespot's state, which is empty while Soloist plays. They need the queue
+   from the Connect state of the Soloist device.
+4. **Local files.** `localLoad` is refused: Soloist cannot play local files.
+5. **Errors.** Queue commands are fire-and-forget on a background thread; a
+   refused command is only reported as a toast.
+6. **Not run on a device.** The Connect payloads follow the `add_to_queue` shape
+   Spotify's own clients send, and are covered by unit tests of the JSON built,
+   but have not been checked against Spotify's servers for every account type.
 
 ## Security model
 

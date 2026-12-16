@@ -566,6 +566,36 @@ pub extern "system" fn play_on_device(
     }
 }
 
+#[unsafe(export_name = "Java_cc_tomko_outify_core_SpClient_addToQueueOnDevice")]
+pub extern "system" fn add_to_queue_on_device(
+    mut env: JNIEnv,
+    _class: JClass,
+    device_id: JString,
+    uri: JString,
+) -> jboolean {
+    let result = (|| {
+        let device_id: String = env
+            .get_string(&device_id)
+            .map_err(librespot_core::Error::internal)?
+            .into();
+        let uri: String = env
+            .get_string(&uri)
+            .map_err(librespot_core::Error::internal)?
+            .into();
+        crate::network_rt().block_on(crate::spirc::add_to_queue_on_device(device_id, uri))
+    })();
+    match result {
+        Ok(()) => 1,
+        Err(error) => {
+            let _ = env.throw_new(
+                "java/lang/IllegalStateException",
+                format!("Adding to the device queue failed: {error}"),
+            );
+            0
+        }
+    }
+}
+
 #[unsafe(export_name = "Java_cc_tomko_outify_core_SpClient_audioKeyRefused")]
 pub extern "system" fn audio_key_refused(_env: JNIEnv, _class: JClass) -> jboolean {
     librespot_playback::player::audio_key_refused() as jboolean

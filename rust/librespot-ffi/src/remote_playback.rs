@@ -30,6 +30,9 @@ pub struct Command {
     pub action: String,
     pub value: Option<i64>,
     pub play: Option<Play>,
+    /// The track or episode for `add_to_queue`.
+    #[serde(default)]
+    pub queue_uri: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -317,6 +320,19 @@ fn play_payload(command: &Command) -> Result<serde_json::Value, Error> {
     }))
 }
 
+fn queue_payload(command: &Command) -> Result<serde_json::Value, Error> {
+    let uri = command
+        .queue_uri
+        .as_ref()
+        .ok_or_else(|| Error::invalid_argument("Missing queue URI"))?;
+    let uri = catalog_uri(uri, &command.target.session.account_id, true)?;
+    Ok(serde_json::json!({
+        "endpoint": "add_to_queue",
+        "track": {"uri": uri, "metadata": {"is_queued": "true"}, "provider": "queue"},
+        "logging_params": {},
+    }))
+}
+
 pub fn wire(command: &Command, local: &str) -> Result<(http::Method, String, Vec<u8>), Error> {
     let target = crate::native_request::component(&command.target.device_id);
     let local = crate::native_request::component(local);
@@ -327,10 +343,10 @@ pub fn wire(command: &Command, local: &str) -> Result<(http::Method, String, Vec
             serde_json::json!({"volume": command.value}),
         )
     } else {
-        let mut payload = if command.action == "play" {
-            play_payload(command)?
-        } else {
-            serde_json::json!({"endpoint": command.action})
+        let mut payload = match command.action.as_str() {
+            "play" => play_payload(command)?,
+            "add_to_queue" => queue_payload(command)?,
+            _ => serde_json::json!({"endpoint": command.action}),
         };
         if command.action == "seek_to" {
             payload["value"] = serde_json::json!(command.value);
@@ -407,6 +423,7 @@ mod tests {
                 action: "seek_to".into(),
                 value: Some(90000),
                 play: None,
+                queue_uri: None,
             },
         )
     }
@@ -551,6 +568,28 @@ mod tests {
             serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
             serde_json::json!({"volume":65535})
         );
+    }
+
+    #[test]
+    fn add_to_queue_wires_a_queued_track_to_the_target_device() {
+        let (_, mut command) = fixture();
+        command.action = "add_to_queue".into();
+        command.queue_uri = Some("spotify:track:4uLU6hMCjMI75M1A2tKUQC".into());
+        let (method, endpoint, body) = wire(&command, "local").unwrap();
+        assert_eq!(method, http::Method::POST);
+        assert_eq!(endpoint, "/connect-state/v1/player/command/from/local/to/speaker");
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
+            serde_json::json!({"command":{
+                "endpoint":"add_to_queue",
+                "track":{"uri":"spotify:track:4uLU6hMCjMI75M1A2tKUQC","metadata":{"is_queued":"true"},"provider":"queue"},
+                "logging_params":{}
+            }})
+        );
+        command.queue_uri = Some("spotify:playlist:4uLU6hMCjMI75M1A2tKUQC".into());
+        assert!(wire(&command, "local").is_err(), "only a track or episode can be queued");
+        command.queue_uri = None;
+        assert!(wire(&command, "local").is_err());
     }
 
     fn play_command(

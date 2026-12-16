@@ -77,4 +77,23 @@ class SoloistPlayTest {
         assertEquals(SoloistPlayResult.Played, result)
         assertEquals(3, calls)
     }
+
+    @Test fun queueAddsEveryTrackInOrder() {
+        val added = mutableListOf<String>()
+        assertEquals(true, addAllToQueue("dev", listOf("a", "b", "c")) { d, u -> added += "$d:$u"; true })
+        assertEquals(listOf("dev:a", "dev:b", "dev:c"), added)
+    }
+
+    @Test fun queueStopsAtTheFirstRefusalOrFailure() {
+        val added = mutableListOf<String>()
+        assertEquals(false, addAllToQueue("dev", listOf("a", "b", "c")) { _, u ->
+            added += u
+            if (u == "b") error("no active device") else true
+        })
+        assertEquals(listOf("a", "b"), added)
+    }
+
+    @Test fun emptyQueueRequestIsNotASuccess() {
+        assertEquals(false, addAllToQueue("dev", emptyList()) { _, _ -> true })
+    }
 }
