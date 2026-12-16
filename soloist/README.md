@@ -140,6 +140,37 @@ Not done, in the order they would matter:
 4. **Errors.** A play that Spotify refuses is only reported as a toast.
 5. **Not verified for every account type or on every device.**
 
+## Security model
+
+Soloist is Spotify's own binary, run as a child process of Outify. What that
+means, so it can be weighed:
+
+- **Origin.** It is downloaded on the device from Spotify's CDN over HTTPS
+  (`SoloistDownload`). Spotify publishes no digest or signature for it (every
+  common checksum/signature name next to the archive answers 404; the CDN only
+  exposes an ETag, which is no proof of origin). Outify therefore keeps the
+  SHA-256 of what it downloaded (trust on first use) and checks it before every
+  launch; a binary that no longer matches is deleted and fetched again. This
+  catches corruption and tampering with the file on disk, not a bad build from
+  the CDN itself.
+- **Privileges.** It runs under Outify's own UID, so it can read everything
+  Outify can in its private storage, and Android offers no per-process sandbox
+  for a child process of an app. It is opt-in (disabled until the user enables
+  it and enters their own API key), arm64 only, started with the key passed on
+  stdin, and `soloist/` is excluded from backups. A compromised Soloist build
+  would still have app-level access; limiting that further would need a
+  syscall/filesystem sandbox (e.g. Landlock) that is not implemented.
+- **Local WebSocket.** Soloist's control socket listens on `127.0.0.1` on a
+  random port without authentication, so another app on the device could
+  connect to it.
+- **What the native helpers are for.** They are compatibility layers, not
+  hardening: glibc (Soloist is a glibc binary and Android has none), `libsqpulse`
+  (Soloist loads libpulse, which Android does not have), and `libsqaudit` /
+  `libsqguard` (handle the SIGSYS that Android's app seccomp filter raises for
+  syscalls glibc makes). `libsqlaunch` maps the binary from a memfd, since an
+  app may not execute files from its data directory. None of them can be left
+  out while Soloist runs, but none of them is built unless Soloist is.
+
 ## Building
 
 `../buildSoloistRuntime.sh` does all of it. The pieces are one Cargo workspace

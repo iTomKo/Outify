@@ -53,14 +53,18 @@ object SoloistDownload {
                 val body = response.body ?: error("empty answer")
                 val total = body.contentLength().takeIf { it > 0 }
                 val dir = SoloistRuntime.home(context).apply { mkdirs() }
-                val tmp = File(dir, "soloist.download")
+                // A unique file per fetch: nothing else writes to it, and it is renamed in only when complete.
+                dir.listFiles { f -> f.name.endsWith(".download") }?.forEach { it.delete() } // left by a killed process
+                val tmp = File.createTempFile("soloist", ".download", dir)
                 val counted = Counting(body.byteStream()) { read ->
                     onProgress(total?.let { (read.toFloat() / it).coerceIn(0f, 1f) })
                 }
                 try {
                     if (!untar(GZIPInputStream(counted), "soloist", tmp)) error("no soloist in the archive")
                     tmp.setReadable(true, true)
+                    val digest = sha256(tmp)
                     if (!tmp.renameTo(binary)) error("could not put the binary in place")
+                    prefs.edit().putString("sha256", digest).apply()
                 } finally {
                     tmp.delete() // a no-op after the rename; removes a half-written file otherwise
                 }
@@ -72,6 +76,42 @@ object SoloistDownload {
             Log.w(TAG, "download failed: $t")
             binary.exists()
         }
+    }
+
+    /**
+     * Spotify publishes no digest for the build, so the SHA-256 of what was downloaded is kept
+     * (trust on first use) and checked before every launch. A binary that no longer matches
+     * (corrupted, or replaced by anything but [fetch]) is deleted, so the next start downloads it again.
+     */
+    @Synchronized
+    fun verifyInstalled(context: Context): Boolean {
+        val binary = SoloistRuntime.binary(context)
+        if (!binary.exists()) return false
+        val prefs = prefs(context)
+        val actual = sha256(binary)
+        val expected = prefs.getString("sha256", null)
+        if (expected == null) { // installed by an earlier version: adopt it
+            prefs.edit().putString("sha256", actual).apply()
+            return true
+        }
+        if (expected == actual) return true
+        Log.w(TAG, "Soloist binary does not match the downloaded one, removing it")
+        binary.delete()
+        prefs.edit().remove("sha256").remove("last_modified").apply()
+        return false
+    }
+
+    internal fun sha256(file: File): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(1 shl 16)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                digest.update(buffer, 0, n)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     /** Copies the archive's entry named [name] (at its root, any leading ./) to [out]. */

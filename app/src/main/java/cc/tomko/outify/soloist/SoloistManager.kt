@@ -373,8 +373,8 @@ object SoloistManager {
             // A newer build when Spotify has one (builds expire); taken at the next start.
             thread(name = "soloist-update") { SoloistDownload.fetch(app) }
         }
-        if (!SoloistRuntime.binary(app).exists()) {
-            _state.update { it.copy(error = "Soloist could not be downloaded") }
+        if (!SoloistDownload.verifyInstalled(app)) {
+            _state.update { it.copy(error = "Soloist could not be downloaded or did not match the download") }
             scheduleRestart()
             return
         }
