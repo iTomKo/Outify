@@ -26,6 +26,7 @@ pub enum Operation {
     Current,
     Leave,
     Kick(String),
+    AddToQueue(String),
     Info(String),
     Join(String, JoinMode),
 }
@@ -41,22 +42,25 @@ impl Operation {
             Self::Current => "Current",
             Self::Leave => "Leave",
             Self::Kick(_) => "Kick",
+            Self::AddToQueue(_) => "AddToQueue",
             Self::Info(_) => "Info",
             Self::Join(_, _) => "Join",
         }
     }
 
-    async fn execute<'a, K, I, J>(
+    async fn execute<'a, K, Q, I, J>(
         &'a self,
         start: impl Future<Output = Result<Jam, Error>>,
         current: impl Future<Output = Result<Option<Jam>, Error>>,
         leave: impl Future<Output = Result<(), Error>>,
         kick: impl FnOnce(&'a str) -> K,
+        queue: impl FnOnce(&'a str) -> Q,
         info: impl FnOnce(&'a str) -> I,
         join: impl FnOnce(&'a str, JoinMode) -> J,
     ) -> Result<Option<Jam>, Error>
     where
         K: Future<Output = Result<(), Error>>,
+        Q: Future<Output = Result<(), Error>>,
         I: Future<Output = Result<Jam, Error>>,
         J: Future<Output = Result<Jam, Error>>,
     {
@@ -66,6 +70,10 @@ impl Operation {
             Self::Leave => leave.await.map(|()| None),
             Self::Kick(member_id) => {
                 kick(member_id).await?;
+                current.await
+            }
+            Self::AddToQueue(uri) => {
+                queue(uri).await?;
                 current.await
             }
             Self::Info(token) => info(token).await.map(Some),
@@ -318,6 +326,7 @@ async fn perform(mut context: Context, operation: Operation) -> Result<Option<Ja
                 jam::current(&context.session),
                 jam::leave(&context.session),
                 |member_id| jam::kick(&context.session, member_id),
+                |uri| jam::add_to_queue(&context.session, uri),
                 |token| jam::info(&context.session, token),
                 |token, join_mode| jam::join(&context.session, token, join_mode),
             ).await.map_err(|error| error.to_string())?;
@@ -338,6 +347,7 @@ mod tests {
                 async { current },
                 async { panic!("startup must not leave an existing Jam") },
                 |_| async { panic!("startup must not kick a member") },
+                |_| async { panic!("startup must not queue") },
                 |_| async { panic!("startup must not preview an invitation") },
                 |_, _| async { panic!("startup must not join a Jam") },
             )
@@ -365,8 +375,36 @@ mod tests {
                     kicked_ref.set(true);
                     Ok(())
                 },
+                |_| async { panic!("kick must not queue") },
                 |_| async { panic!("kick must not preview an invitation") },
                 |_, _| async { panic!("kick must not join a Jam") },
+            )
+            .await
+            .unwrap();
+        assert_eq!(result, Some(jam));
+    }
+
+    #[tokio::test]
+    async fn queueing_passes_the_uri_and_returns_the_refreshed_jam() {
+        let jam = Jam::default();
+        let queued = std::cell::Cell::new(false);
+        let queued_ref = &queued;
+        let result = Operation::AddToQueue("spotify:track:abc".into())
+            .execute(
+                async { panic!("queueing must not start a Jam") },
+                async {
+                    assert!(queued.get(), "refresh must happen after queueing");
+                    Ok(Some(jam.clone()))
+                },
+                async { panic!("queueing must not leave the Jam") },
+                |_| async { panic!("queueing must not kick") },
+                |uri| async move {
+                    assert_eq!(uri, "spotify:track:abc");
+                    queued_ref.set(true);
+                    Ok(())
+                },
+                |_| async { panic!("queueing must not preview an invitation") },
+                |_, _| async { panic!("queueing must not join a Jam") },
             )
             .await
             .unwrap();

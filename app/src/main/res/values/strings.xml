@@ -674,6 +674,7 @@
     <string name="soloist_status">Status</string>
     <string name="soloist_notification">Spotify Soloist is running</string>
     <string name="soloist_play_failed">Soloist could not start playback: %1$s</string>
+    <string name="jam_queue_failed">Could not add to the Jam queue: %1$s</string>
     <string name="toast_audio_key_refused">Spotify refuses playback through librespot for this account. Enable Spotify Soloist in Settings → Playback.</string>
     <string name="soloist_guide">Setup guide</string>
     <string name="soloist_guide_desc">Step by step: API key, turning it on, connecting your account</string>

@@ -60,6 +60,12 @@ class JamClientTest {
     }
 
     @Test
+    fun `adding to the Jam queue goes through the backend and keeps membership`() = runTest {
+        client.addToQueue("spotify:track:abc")
+        assertEquals(listOf("addToQueue"), backend.operations)
+    }
+
+    @Test
     fun `info and join return null for empty native results`() = runTest {
         assertNull(client.info("AbC123"))
         assertTrue(client.lastError.value!!.contains("invitation"))
@@ -284,6 +290,9 @@ class JamClientTest {
         override fun leave(callback: JamRequestCallback) = reply("leave", "null", callback)
         override fun kick(id: String, callback: JamRequestCallback) =
             reply("kick", "null", callback)
+
+        override fun addToQueue(uri: String, callback: JamRequestCallback) =
+            reply("addToQueue", currentResult, callback)
 
         override fun join(token: String, joinModeRust: String, callback: JamRequestCallback) =
             reply("join", joinResult, callback)

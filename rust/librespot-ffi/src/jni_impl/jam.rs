@@ -134,6 +134,25 @@ pub extern "system" fn Java_cc_tomko_outify_core_jam_JamNative_kick(
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_cc_tomko_outify_core_jam_JamNative_addToQueue(
+    mut env: JNIEnv,
+    _this: JClass,
+    uri: jni::objects::JString,
+    callback: JObject,
+) -> jboolean {
+    guard("Jam.addToQueue", JNI_FALSE, || {
+        let uri: String = match env.get_string(&uri) {
+            Ok(value) => value.into(),
+            Err(error) => {
+                error!("cannot read Jam queue URI: {error}");
+                return JNI_FALSE;
+            }
+        };
+        request(env, callback, Operation::AddToQueue(uri))
+    })
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_cc_tomko_outify_core_jam_JamNative_info(
     mut env: JNIEnv,
     _this: JClass,
