@@ -73,6 +73,7 @@ import cc.tomko.outify.core.model.LyricLine
 import cc.tomko.outify.lyrics.hasTimedSegments
 import cc.tomko.outify.lyrics.toCoreLines
 import cc.tomko.outify.ui.components.WavyMusicSlider
+import cc.tomko.outify.ui.components.lyrics.LyricsList
 import cc.tomko.outify.ui.viewmodel.bottomsheet.LyricsViewModel
 import cc.tomko.outify.utils.RomanizationUtil
 
@@ -495,120 +496,5 @@ private fun NoLyricsPlaceholder(
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface
         )
-    }
-}
-
-@Composable
-private fun LyricsList(
-    lyrics: List<LyricLine>,
-    currentPositionMs: Long,
-    isSynced: Boolean,
-    activeLineColor: Color,
-    inactiveTextColor: Color,
-    onLineClick: (Long) -> Unit,
-    romanize: Boolean,
-) {
-    val listState = rememberLazyListState()
-
-    val activeIndex = if (isSynced) {
-        lyrics.indexOfLast { it.timestampMs <= currentPositionMs }.coerceAtLeast(0)
-    } else {
-        -1
-    }
-
-    CenterActiveLineEffect(
-        listState = listState,
-        activeIndex = activeIndex,
-        enabled = isSynced && lyrics.isNotEmpty()
-    )
-
-    LazyColumn(
-        state = listState,
-        contentPadding = PaddingValues(bottom = 160.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        itemsIndexed(lyrics) { index, line ->
-            val isActive = index <= activeIndex || !isSynced
-
-            val textColor by animateColorAsState(
-                targetValue = if (isActive) activeLineColor else inactiveTextColor.copy(alpha = 0.45f),
-                animationSpec = tween(durationMillis = 200),
-                label = "textColor"
-            )
-
-            val scale by animateFloatAsState(
-                targetValue = if (isActive) 1f else 20f / 22f,
-                animationSpec = tween(durationMillis = 250),
-                label = "lineScale"
-            )
-
-            val fontWeight by remember(isActive) {
-                mutableStateOf(if (isActive) FontWeight.Bold else FontWeight.Medium)
-            }
-
-            val romanizedText = remember(line.text, romanize) {
-                if (romanize) {
-                    RomanizationUtil.romanize(line.text)
-                } else null
-            }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onLineClick(line.timestampMs) }
-                    .graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
-                        transformOrigin = TransformOrigin(0f, 0.5f)
-                    },
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = line.text,
-                    style = MaterialTheme.typography.headlineSmall.copy(
-                        fontWeight = fontWeight,
-                        fontSize = 22.sp,
-                        lineHeight = 27.sp
-                    ),
-                    color = textColor,
-                    textAlign = TextAlign.Start,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                val isRomanized = romanizedText != null && romanizedText != line.text
-
-                AnimatedVisibility(
-                    visible = isRomanized,
-                    enter = fadeIn(
-                        animationSpec = tween(250)
-                    ) + expandVertically(
-                        animationSpec = tween(
-                            durationMillis = 250,
-                            easing = FastOutSlowInEasing
-                        )
-                    ),
-                    exit = fadeOut(
-                        animationSpec = tween(200)
-                    ) + shrinkVertically(
-                        animationSpec = tween(
-                            durationMillis = 200,
-                            easing = FastOutSlowInEasing
-                        )
-                    )
-                ) {
-                    Text(
-                        text = romanizedText ?: "",
-                        style = MaterialTheme.typography.headlineSmall.copy(
-                            fontWeight = if (isActive) FontWeight.Medium else FontWeight.Normal,
-                            fontSize = 17.sp
-                        ),
-                        color = textColor,
-                        textAlign = TextAlign.Start,
-                    )
-                }
-
-            }
-        }
     }
 }

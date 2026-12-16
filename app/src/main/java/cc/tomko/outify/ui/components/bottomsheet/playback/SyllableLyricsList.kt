@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -31,6 +33,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -42,6 +46,8 @@ import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import cc.tomko.outify.ui.components.lyrics.LyricsSyncButton
+import cc.tomko.outify.ui.components.lyrics.rememberLyricsFocus
 import cc.tomko.outify.lyrics.Lyrics as ProviderLyrics
 import cc.tomko.outify.lyrics.LyricLine as ProviderLyricLine
 import cc.tomko.outify.lyrics.LyricSegment as ProviderLyricSegment
@@ -57,21 +63,28 @@ internal fun CenterActiveLineEffect(
     LaunchedEffect(activeIndex, enabled) {
         if (!enabled) return@LaunchedEffect
 
-        val layoutInfo = listState.layoutInfo
-        val viewportHeight = layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset
-        val visibleItem = layoutInfo.visibleItemsInfo.find { it.index == activeIndex }
+        // Distance from the line's center to the viewport's center, null if off screen.
+        fun distanceToCenter(): Float? {
+            val info = listState.layoutInfo
+            val item = info.visibleItemsInfo.find { it.index == activeIndex } ?: return null
+            val viewportHeight = info.viewportEndOffset - info.viewportStartOffset
+            return (item.offset + item.size / 2 - viewportHeight / 2).toFloat()
+        }
 
-        if (visibleItem != null) {
-            val itemCenter = visibleItem.offset + visibleItem.size / 2
-            val viewportCenter = viewportHeight / 2
-            listState.animateScrollBy(
-                value = (itemCenter - viewportCenter).toFloat(),
-                animationSpec = tween(durationMillis = 550, easing = FastOutSlowInEasing)
-            )
-        } else {
+        if (distanceToCenter() == null) {
+            val info = listState.layoutInfo
+            val viewportHeight = info.viewportEndOffset - info.viewportStartOffset
             listState.animateScrollToItem(
                 index = activeIndex,
                 scrollOffset = -(viewportHeight / 2)
+            )
+        }
+
+        // Also corrects the half-line error left after a long jump.
+        distanceToCenter()?.let {
+            listState.animateScrollBy(
+                value = it,
+                animationSpec = tween(durationMillis = 550, easing = FastOutSlowInEasing)
             )
         }
     }
@@ -107,35 +120,54 @@ internal fun SyllableLyricsList(
     romanize: Boolean,
 ) {
     val listState = rememberLazyListState()
+    val focus = rememberLyricsFocus(listState, enabled = true)
     val lines = lyrics.lines
     val activeIndex = lines.indexOfLast { it.startMs <= positionMs }.coerceAtLeast(0)
     val smoothPosition = rememberSmoothPositionMs(positionMs, isPlaying)
     val primaryAgent = remember(lines) { lines.firstNotNullOfOrNull { it.agent } }
 
-    CenterActiveLineEffect(listState, activeIndex, enabled = lines.isNotEmpty())
+    CenterActiveLineEffect(
+        listState = listState,
+        activeIndex = activeIndex,
+        enabled = lines.isNotEmpty() && !focus.browsing
+    )
 
-    LazyColumn(
-        state = listState,
-        contentPadding = PaddingValues(bottom = 160.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        itemsIndexed(lines) { index, line ->
-            SyllableLyricLine(
-                line = line,
-                state = when {
-                    index < activeIndex -> LineState.Sung
-                    index == activeIndex -> LineState.Current
-                    else -> LineState.Upcoming
-                },
-                alignEnd = line.agent != null && line.agent != primaryAgent,
-                positionProvider = { smoothPosition.longValue },
-                activeColor = activeLineColor,
-                inactiveColor = inactiveTextColor.copy(alpha = 0.45f),
-                romanize = romanize,
-                onClick = { onLineClick(line.startMs) }
-            )
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            contentPadding = PaddingValues(bottom = 160.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            itemsIndexed(lines) { index, line ->
+                SyllableLyricLine(
+                    line = line,
+                    state = when {
+                        index < activeIndex -> LineState.Sung
+                        index == activeIndex -> LineState.Current
+                        else -> LineState.Upcoming
+                    },
+                    alignEnd = line.agent != null && line.agent != primaryAgent,
+                    positionProvider = { smoothPosition.longValue },
+                    activeColor = activeLineColor,
+                    inactiveColor = inactiveTextColor,
+                    romanize = romanize,
+                    frost = { with(focus) { frost(index, index == activeIndex) } },
+                    onClick = {
+                        focus.sync()
+                        onLineClick(line.startMs)
+                    }
+                )
+            }
         }
+
+        LyricsSyncButton(
+            focus = focus,
+            // Sits above the playback controls overlay.
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 176.dp)
+        )
     }
 }
 
@@ -150,15 +182,21 @@ private fun SyllableLyricLine(
     activeColor: Color,
     inactiveColor: Color,
     romanize: Boolean,
+    frost: GraphicsLayerScope.() -> Unit,
     onClick: () -> Unit,
 ) {
-    val scale by animateFloatAsState(
-        targetValue = if (state == LineState.Upcoming) 20f / 22f else 1f,
+    // Not delegated with `by`: it is only read in the draw phase.
+    val scale = animateFloatAsState(
+        targetValue = if (state == LineState.Current) 1f else 20f / 22f,
         animationSpec = tween(250),
         label = "lineScale"
     )
     val plainColor by animateColorAsState(
-        targetValue = if (state == LineState.Upcoming) inactiveColor else activeColor,
+        targetValue = when (state) {
+            LineState.Sung -> inactiveColor.copy(alpha = 0.4f)
+            LineState.Current -> activeColor
+            LineState.Upcoming -> inactiveColor.copy(alpha = 0.6f)
+        },
         animationSpec = tween(200),
         label = "plainColor"
     )
@@ -184,10 +222,14 @@ private fun SyllableLyricLine(
             .fillMaxWidth()
             .clickable(onClick = onClick)
             .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+                scaleX = scale.value
+                scaleY = scale.value
                 transformOrigin = TransformOrigin(if (alignEnd) 1f else 0f, 0.5f)
-            },
+                compositingStrategy = CompositingStrategy.ModulateAlpha
+                frost()
+            }
+            // Inside the layer, so the blur has room and is not cut off.
+            .padding(horizontal = 4.dp, vertical = 4.dp),
         horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
@@ -202,7 +244,7 @@ private fun SyllableLyricLine(
                     segments = segments,
                     style = style,
                     activeColor = activeColor,
-                    inactiveColor = inactiveColor,
+                    inactiveColor = inactiveColor.copy(alpha = 0.45f),
                     textAlign = align,
                     positionProvider = positionProvider,
                     modifier = modifier
@@ -263,6 +305,8 @@ private fun SyllableText(
         }
     }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    // Reused every frame to avoid allocations.
+    val clip = remember { Path() }
 
     Box(modifier) {
         Text(
@@ -283,7 +327,7 @@ private fun SyllableText(
                 .drawWithContent {
                     val result = layout ?: return@drawWithContent
                     val position = positionProvider()
-                    val clip = Path()
+                    clip.reset()
 
                     segments.forEachIndexed { index, segment ->
                         val endMs = segment.endMs ?: segment.startMs
