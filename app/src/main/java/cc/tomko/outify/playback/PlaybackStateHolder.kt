@@ -106,8 +106,11 @@ class PlaybackStateHolder @Inject constructor() {
             "seek_to" -> pending.copy(until = until, seekMs = value)
             "shuffle" -> pending.copy(until = until, shuffle = value == 1L)
             "repeat" -> pending.copy(until = until, repeat = repeat)
+            // A skip starts the next song from 0 and plays; samples still showing the old song
+            // are held there until the new URI arrives (the pending then no longer matches).
+            "skip_next", "skip_prev" -> SoloistPending(until, playing = true, seekMs = 0)
             // A new song: whatever was pending belongs to the old one.
-            "skip_next", "skip_prev", "play" -> null
+            "play" -> null
             else -> pending
         }
         _state.update { cur ->
@@ -124,12 +127,17 @@ class PlaybackStateHolder @Inject constructor() {
                 "seek_to" -> value?.let {
                     cur.copy(position = cur.position.copy(active = it.toDuration(DurationUnit.MILLISECONDS), lastSync = now))
                 } ?: cur
+                "skip_next", "skip_prev" -> cur.copy(
+                    isPlaying = true,
+                    position = cur.position.copy(active = Duration.ZERO, lastSync = now)
+                )
                 "shuffle" -> cur.copy(shuffleEnabled = value == 1L)
                 "repeat" -> repeat?.let { cur.copy(repeatMode = it) } ?: cur
                 else -> cur
             }
         }
         if (action == "seek_to" && value != null) _position.value = value.toDuration(DurationUnit.MILLISECONDS)
+        if (action == "skip_next" || action == "skip_prev") _position.value = Duration.ZERO
     }
 
     fun connectUnavailable() {
