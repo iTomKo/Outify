@@ -659,6 +659,8 @@ class SpircWrapper @Inject constructor(
      * Gets the next tracks from queue
      */
     override suspend fun nextTracks(): List<QueueTrackDto> = withContext(Dispatchers.IO) {
+        // Playing on another device (a Jam host): its queue comes with the Connect state.
+        connectPlayback.snapshot.value?.takeIf { it.isRemote }?.let { return@withContext it.queue }
         val nextTracksJson = Spirc.nextTracks()
         if (nextTracksJson.isEmpty() || nextTracksJson == "[]") return@withContext emptyList()
 

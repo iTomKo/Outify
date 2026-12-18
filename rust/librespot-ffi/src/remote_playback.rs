@@ -53,6 +53,14 @@ pub struct Snapshot {
     repeat_track: bool,
     volume: Option<u32>,
     allowed: Vec<&'static str>,
+    /// What the active device plays next (a Jam's queue is the host's), capped.
+    queue: Vec<QueueEntry>,
+}
+
+#[derive(Serialize)]
+pub struct QueueEntry {
+    uri: String,
+    is_queue: bool,
 }
 
 fn track_key(roster: &ConnectDevices) -> String {
@@ -183,6 +191,16 @@ pub fn snapshot(
         .into_iter()
         .filter(|a| allowed(roster, a))
         .collect(),
+        queue: p
+            .next_tracks
+            .iter()
+            .filter(|t| !t.uri.is_empty())
+            .take(100)
+            .map(|t| QueueEntry {
+                uri: t.uri.clone(),
+                is_queue: t.provider == "queue",
+            })
+            .collect(),
     }
 }
 
