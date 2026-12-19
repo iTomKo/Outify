@@ -94,6 +94,12 @@ class SpClient @Inject constructor() {
     external fun getConnectPlayback(): String?
     external fun sendConnectCommand(commandJson: String): Boolean
 
+    /** Starts [playJson] ([cc.tomko.outify.core.connect.ConnectPlay]) on another Connect device, active or not. */
+    external fun playOnDevice(deviceId: String, playJson: String): Boolean
+
+    /** Whether Spotify refused the audio key of the last track librespot tried to load. */
+    external fun audioKeyRefused(): Boolean
+
     /**
      * Gets the count of available devices to stream playback from.
      */

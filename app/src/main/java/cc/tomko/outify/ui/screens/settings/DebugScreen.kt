@@ -78,6 +78,7 @@ import cc.tomko.outify.R
 import cc.tomko.outify.ScreenBottomPadding
 import cc.tomko.outify.data.repository.SettingsRepository
 import cc.tomko.outify.data.setting.LocalUiSettings
+import cc.tomko.outify.playback.PlaybackSource
 import cc.tomko.outify.ui.viewmodel.settings.DebugViewModel
 import kotlinx.coroutines.launch
 
@@ -141,6 +142,16 @@ fun DebugScreen(
     val currentTrackUri by viewModel.currentAudioUri.collectAsState(initial = null)
     val queueSize by viewModel.queueSize.collectAsState(initial = 0)
     val preferences by viewModel.preferences.collectAsState()
+    val soloist by viewModel.soloist.collectAsState()
+    val source by viewModel.playbackSource.collectAsState(initial = PlaybackSource.Idle)
+    val sourceLabel = stringResource(
+        when (source) {
+            PlaybackSource.Soloist -> R.string.debug_source_soloist
+            PlaybackSource.Librespot -> R.string.debug_source_librespot
+            PlaybackSource.OtherDevice -> R.string.debug_source_other
+            PlaybackSource.Idle -> R.string.debug_source_idle
+        }
+    )
     val exceptions = viewModel.exceptionCollector.exceptions
 
     val runtime = Runtime.getRuntime()
@@ -259,6 +270,38 @@ fun DebugScreen(
             )
         )
 
+        add(
+            DebugSectionData(
+                title = stringResource(R.string.section_soloist_debug),
+                icon = Icons.Rounded.Build,
+                isError = soloist.error != null,
+                rows = listOf(
+                    DebugRow.Flag(stringResource(R.string.debug_soloist_supported), soloist.supported),
+                    DebugRow.Flag(stringResource(R.string.debug_soloist_enabled), soloist.enabled),
+                    DebugRow.Flag(stringResource(R.string.debug_soloist_has_key), soloist.hasKey),
+                    DebugRow.Flag(stringResource(R.string.debug_soloist_running), soloist.running),
+                    DebugRow.Flag(stringResource(R.string.debug_soloist_logged_in), soloist.loggedIn),
+                    DebugRow.Flag(stringResource(R.string.debug_soloist_active), soloist.active),
+                    DebugRow.Text(
+                        stringResource(R.string.debug_soloist_device_id),
+                        soloist.deviceId?.redact(),
+                        sensitiveValue = soloist.deviceId,
+                    ),
+                    DebugRow.Text(
+                        stringResource(R.string.debug_soloist_account),
+                        if (screenshotMode) developerName else soloist.account?.redact(),
+                        sensitiveValue = soloist.account,
+                    ),
+                    DebugRow.Text(
+                        stringResource(R.string.debug_soloist_expires),
+                        soloist.expiresInDays?.toString(),
+                    ),
+                    DebugRow.Text(stringResource(R.string.debug_soloist_binary), viewModel.soloistBinary()),
+                    DebugRow.Text(stringResource(R.string.debug_soloist_error), soloist.error),
+                )
+            )
+        )
+
         val nativeRows = buildList {
             if (spircDiagnosticsError != null) {
                 add(
@@ -285,6 +328,7 @@ fun DebugScreen(
                 title = stringResource(R.string.common_playback),
                 icon = Icons.Rounded.PlayArrow,
                 rows = listOf(
+                    DebugRow.Text(stringResource(R.string.debug_playback_source), sourceLabel),
                     DebugRow.Flag(stringResource(R.string.common_playing), isPlaying),
                     DebugRow.Flag(stringResource(R.string.debug_buffering), isBuffering),
                     DebugRow.Text(stringResource(R.string.debug_current_track), currentTrackName),

@@ -58,6 +58,15 @@ pub extern "system" fn Java_cc_tomko_outify_core_spirc_Spirc_setTransferPreferen
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_cc_tomko_outify_core_spirc_Spirc_setHidden(
+    _env: JNIEnv,
+    _this: JClass,
+    hidden: jboolean,
+) {
+    guard("Spirc.setHidden", (), || crate::spirc::set_hidden(hidden != 0));
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_cc_tomko_outify_core_spirc_Spirc_initializeSpirc(
     mut env: JNIEnv,
     _this: JClass,

@@ -50,6 +50,9 @@ object Spirc {
     @JvmStatic
     external fun setTransferPreferences(autoTransfer: Boolean, smartTransfer: Boolean)
 
+    /** Hides this Connect device from device pickers (read when the runtime is built). */
+    external fun setHidden(hidden: Boolean)
+
     /**
      * Initializes the SpircRuntime
      * @param deviceName The device name shown in Spotify Connect (default "Outify")

@@ -1,5 +1,6 @@
 package cc.tomko.outify.core.spirc
 
+import cc.tomko.outify.soloist.SoloistManager
 import android.util.Log
 import cc.tomko.outify.core.Session
 import cc.tomko.outify.core.SessionCallback
@@ -56,12 +57,23 @@ class SpircController @Inject constructor(
     private var transferPreferencesJob: Job? = null
 
     fun start() {
+        // Soloist plays under Outify's device name; librespot's device is hidden meanwhile.
+        SoloistManager.onEnabledChanged = { enabled ->
+            Log.i(TAG, "Soloist ${if (enabled) "enabled" else "disabled"}, rebuilding the Connect runtime")
+            restart("soloist")
+        }
+        spirc.scope.launch {
+            settingsRepository.deviceName.distinctUntilChanged().collect { SoloistManager.setDeviceName(it) }
+        }
         if (transferPreferencesJob == null) {
             transferPreferencesJob = spirc.scope.launch {
                 settingsRepository.playbackSettings
                     .map { it.autoTransfer to it.smartTransfer }
                     .distinctUntilChanged()
-                    .collect { (auto, smart) -> Spirc.setTransferPreferences(auto, smart) }
+                    .collect { (auto, smart) ->
+                        val local = !SoloistManager.isEnabled()
+                        Spirc.setTransferPreferences(auto && local, smart && local)
+                    }
             }
         }
         try {
@@ -119,8 +131,10 @@ class SpircController @Inject constructor(
             val bitrate = settingsRepository.bitrate.first()
             val crossfadeMillis = settingsRepository.crossfadeMillis.first()
             val deviceName = settingsRepository.deviceName.first()
-            val autoTransfer = settingsRepository.autoTransfer.first()
-            val smartTransfer = settingsRepository.smartTransfer.first()
+            Spirc.setHidden(SoloistManager.isEnabled())
+            // With Soloist as the player, librespot must not pull playback back to itself.
+            val autoTransfer = settingsRepository.autoTransfer.first() && !SoloistManager.isEnabled()
+            val smartTransfer = settingsRepository.smartTransfer.first() && !SoloistManager.isEnabled()
             Spirc.setTransferPreferences(autoTransfer, smartTransfer)
 
             if (!Spirc.requestRestart(
@@ -157,12 +171,17 @@ class SpircController @Inject constructor(
 
     private suspend fun initializeSpirc() {
         val transferSettings = settingsRepository.playbackSettings.first()
-        Spirc.setTransferPreferences(transferSettings.autoTransfer, transferSettings.smartTransfer)
+        val localTransfer = !SoloistManager.isEnabled()
+        Spirc.setTransferPreferences(
+            transferSettings.autoTransfer && localTransfer,
+            transferSettings.smartTransfer && localTransfer
+        )
         val gapless = settingsRepository.gaplessPlayback.first()
         val normalise = settingsRepository.normalizePlayback.first()
         val bitrate = settingsRepository.bitrate.first()
         val crossfadeMillis = settingsRepository.crossfadeMillis.first()
         val deviceName = settingsRepository.deviceName.first()
+        Spirc.setHidden(SoloistManager.isEnabled())
 
         updateState(SpircState.Starting)
 
@@ -250,6 +269,10 @@ class SpircController @Inject constructor(
     }
 
     private suspend fun activateAndTransfer() {
+        if (SoloistManager.isEnabled()) {
+            Log.d(TAG, "Skipping startup transfer: Soloist is the player")
+            return
+        }
         val transferred = try {
             withContext(Dispatchers.IO) { Spirc.automaticTransfer() }
         } catch (cancelled: CancellationException) {

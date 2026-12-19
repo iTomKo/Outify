@@ -118,6 +118,8 @@ class PlaybackStateHolder @Inject constructor() {
             } ?: placeholder(snapshot)
             PlaybackState(
                 owner = PlaybackOwner.REMOTE,
+                // The in-app Soloist player is this phone, even though it is driven like a remote device.
+                isActiveDevice = cc.tomko.outify.soloist.SoloistManager.isSoloistDevice(snapshot.target.deviceId),
                 remoteTarget = snapshot.target,
                 deviceName = snapshot.deviceName,
                 currentAudio = audio,

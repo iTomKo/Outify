@@ -20,6 +20,7 @@ import cc.tomko.outify.data.repository.SavedQueueRepository
 import cc.tomko.outify.data.repository.SettingsRepository
 import cc.tomko.outify.playback.PlaybackStateHolder
 import cc.tomko.outify.services.PlaybackService
+import cc.tomko.outify.soloist.SoloistManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -32,6 +33,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -116,6 +119,55 @@ class SpircWrapper @Inject constructor(
         connectPlayback.capture("volume", volume.toLong())
 
     fun submitRemote(command: ConnectCommand): Boolean = connectPlayback.submit(command)
+
+    /**
+     * Starts [play] on the in-app Soloist player when it is ready and no other
+     * device is playing. null: not applicable, take the normal route.
+     */
+    private fun loadOnSoloist(play: ConnectPlay): Boolean? {
+        if (!SoloistManager.isEnabled()) return null
+        // A remote device is active (another one, or Soloist itself): the remote route drives it.
+        if (connectPlayback.snapshot.value?.isRemote == true) return null
+        SoloistManager.ensureService()
+        val body = json.encodeToString(play)
+        scope.launch(Dispatchers.IO) {
+            val result = playOnSoloist(
+                state = SoloistManager.state,
+                remoteDeviceId = { connectPlayback.snapshot.value?.takeIf { it.isRemote }?.target?.deviceId },
+                playOnDevice = { spClient.playOnDevice(it, body) },
+            )
+            val failure = when (result) {
+                SoloistPlayResult.NotReady -> context.getString(cc.tomko.outify.R.string.soloist_not_ready)
+                is SoloistPlayResult.Failed -> result.error ?: "?"
+                else -> return@launch
+            }
+            Log.w(TAG, "play on Soloist: $result")
+            withContext(Dispatchers.Main) {
+                android.widget.Toast.makeText(
+                    context,
+                    context.getString(cc.tomko.outify.R.string.soloist_play_failed, failure),
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+        return true
+    }
+
+    /** Tells the user when Spotify refused librespot the audio key (librespot #1649). */
+    private fun watchAudioKey() {
+        scope.launch(Dispatchers.IO) {
+            delay(8_000)
+            if (runCatching { spClient.audioKeyRefused() }.getOrDefault(false)) {
+                withContext(Dispatchers.Main) {
+                    android.widget.Toast.makeText(
+                        context,
+                        cc.tomko.outify.R.string.toast_audio_key_refused,
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+    }
 
     /** Reflects a lifecycle state published by [SpircController]. */
     fun onStateChanged(state: SpircState) {
@@ -236,12 +288,14 @@ class SpircWrapper @Inject constructor(
     @Synchronized
     override fun load(context: OutifyUri?, playingTrackUri: OutifyUri?): Boolean {
         if (!requireReady("load")) return false
+        val play = ConnectPlay(
+            context?.toUriString() ?: OutifyUri.Liked.toUriString(),
+            playingTrackUri?.toUriString()
+        )
+        loadOnSoloist(play)?.let { return it }
         return dispatchPlaybackLoad(
             connectPlayback.snapshot.value,
-            ConnectPlay(
-                context?.toUriString() ?: OutifyUri.Liked.toUriString(),
-                playingTrackUri?.toUriString()
-            ),
+            play,
             connectPlayback::submit
         ) {
             playByUser()
@@ -260,11 +314,14 @@ class SpircWrapper @Inject constructor(
             makeThisDeviceActive()
             startForegroundPlaybackService()
             Spirc.load(context?.toUriString(), playingTrackUri?.toUriString())
+                .also { watchAudioKey() }
         }
     }
 
     override fun setQueue(uris: Array<String>, playingTrackUri: String?): Boolean {
         if (!requireReady("setQueue")) return false
+        // Hidden librespot would be edited instead of Soloist's queue, and activating it steals playback.
+        if (SoloistManager.isEnabled()) return false
         // Remote queue editing is not implemented; it must not steal playback.
         if (connectPlayback.snapshot.value?.let { it.isLocal || it.target.deviceId.isBlank() } != true) return false
 
@@ -276,6 +333,8 @@ class SpircWrapper @Inject constructor(
     @Synchronized
     override fun localLoad(uri: String): Boolean {
         if (!requireReady("localLoad")) return false
+        // Hidden librespot would be edited instead of Soloist's queue, and activating it steals playback.
+        if (SoloistManager.isEnabled()) return false
         if (connectPlayback.snapshot.value?.let { it.isLocal || it.target.deviceId.isBlank() } != true) return false
         playByUser()
 
@@ -325,9 +384,11 @@ class SpircWrapper @Inject constructor(
     @Synchronized
     override fun shuffleLoad(uri: String?): Boolean {
         if (!requireReady("shuffleLoad")) return false
+        val play = ConnectPlay(uri ?: OutifyUri.Liked.toUriString(), shuffle = true)
+        loadOnSoloist(play)?.let { return it }
         return dispatchPlaybackLoad(
             connectPlayback.snapshot.value,
-            ConnectPlay(uri ?: OutifyUri.Liked.toUriString(), shuffle = true),
+            play,
             connectPlayback::submit
         ) {
             playByUser()
@@ -343,7 +404,7 @@ class SpircWrapper @Inject constructor(
 
             makeThisDeviceActive()
             startForegroundPlaybackService()
-            Spirc.shuffleLoad(uri)
+            Spirc.shuffleLoad(uri).also { watchAudioKey() }
         }
     }
 
@@ -355,6 +416,8 @@ class SpircWrapper @Inject constructor(
     override fun addToQueue(spotifyUri: String?): Boolean {
         if (!playbackStateHolder.localPlaybackAllowed) return false
         if (!requireReady("addToQueue")) return false
+        // Hidden librespot would be edited instead of Soloist's queue, and activating it steals playback.
+        if (SoloistManager.isEnabled()) return false
 
         // TODO: cache in kotlin, so we can have faster UX
         return Spirc.addToQueue(spotifyUri)
