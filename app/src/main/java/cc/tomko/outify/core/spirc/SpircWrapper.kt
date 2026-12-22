@@ -508,6 +508,7 @@ class SpircWrapper @Inject constructor(
      * Gets the previous tracks from queue
      */
     override suspend fun previousTracks(): List<QueueTrackDto> = withContext(Dispatchers.IO) {
+        connectPlayback.snapshot.value?.takeIf { it.isRemote }?.let { return@withContext it.previousTracks }
         val previousTracksJson = Spirc.nextTracks()
         if (previousTracksJson.isEmpty() || previousTracksJson == "[]") return@withContext emptyList()
 
@@ -523,6 +524,7 @@ class SpircWrapper @Inject constructor(
      * Gets the next tracks from queue
      */
     override suspend fun nextTracks(): List<QueueTrackDto> = withContext(Dispatchers.IO) {
+        connectPlayback.snapshot.value?.takeIf { it.isRemote }?.let { return@withContext it.nextTracks }
         val nextTracksJson = Spirc.nextTracks()
         if (nextTracksJson.isEmpty() || nextTracksJson == "[]") return@withContext emptyList()
 

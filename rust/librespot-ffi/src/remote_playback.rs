@@ -33,6 +33,18 @@ pub struct Command {
 }
 
 #[derive(Serialize)]
+pub struct QueueEntry {
+    uri: String,
+    is_queue: bool,
+}
+
+#[derive(Serialize)]
+pub struct ContextIndex {
+    pub page: u32,
+    pub track: u32,
+}
+
+#[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
     target: Target,
@@ -50,6 +62,9 @@ pub struct Snapshot {
     repeat_track: bool,
     volume: Option<u32>,
     allowed: Vec<&'static str>,
+    next_tracks: Vec<QueueEntry>,
+    previous_tracks: Vec<QueueEntry>,
+    index: ContextIndex,
 }
 
 fn track_key(roster: &ConnectDevices) -> String {
@@ -180,6 +195,34 @@ pub fn snapshot(
         .into_iter()
         .filter(|a| allowed(roster, a))
         .collect(),
+        next_tracks: p
+            .next_tracks
+            .iter()
+            .filter(|t| !t.uri.is_empty())
+            .take(100)
+            .map(|t| QueueEntry {
+                uri: t.uri.clone(),
+                is_queue: t.provider == "queue",
+            })
+            .collect(),
+        previous_tracks: p
+            .prev_tracks
+            .iter()
+            .filter(|t| !t.uri.is_empty())
+            .take(100)
+            .map(|t| QueueEntry {
+                uri: t.uri.clone(),
+                is_queue: t.provider == "queue",
+            })
+            .collect(),
+        index: p
+            .index
+            .as_ref()
+            .map(|i| ContextIndex {
+                page: i.page,
+                track: i.track,
+            })
+            .unwrap_or(ContextIndex { page: 0, track: 0 }),
     }
 }
 

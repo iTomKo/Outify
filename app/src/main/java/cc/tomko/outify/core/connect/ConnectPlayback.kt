@@ -1,5 +1,6 @@
 package cc.tomko.outify.core.connect
 
+import cc.tomko.outify.core.spirc.QueueTrackDto
 import cc.tomko.outify.data.repository.CollectionSession
 import kotlinx.serialization.Serializable
 
@@ -38,6 +39,8 @@ data class ConnectPlayback(
     val repeatTrack: Boolean,
     val volume: Int? = null,
     val allowed: List<String> = emptyList(),
+    val previousTracks: List<QueueTrackDto> = emptyList(),
+    val nextTracks: List<QueueTrackDto> = emptyList(),
 ) {
     val isLocal: Boolean get() = target.deviceId.isNotBlank() && target.deviceId == localDeviceId
     val isRemote: Boolean get() = target.deviceId.isNotBlank() && !isLocal
