@@ -22,6 +22,8 @@ object SoloistRuntime {
 
     fun home(context: Context) = File(context.filesDir, "soloist")
 
+    fun crossfadeFile(context: Context) = File(home(context), "xfade")
+
     fun binary(context: Context) = File(home(context), "soloist")
 
     private fun native(context: Context) = File(context.applicationInfo.nativeLibraryDir)
@@ -158,6 +160,7 @@ object SoloistRuntime {
         env["SSL_CERT_FILE"] = File(dir, "ca.pem").path
         env["HOME"] = dir.path
         env["TMPDIR"] = context.cacheDir.path
+        env["SQUARE_XFADE_CONF"] = crossfadeFile(context).path
     }
 
     /** Name servers where the patched libc looks for them: `r` in the working dir. */

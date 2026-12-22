@@ -94,6 +94,9 @@ object SoloistManager {
     /** Called when enabling or disabling Soloist changes how the Connect runtime must be built. */
     @Volatile var onEnabledChanged: ((Boolean) -> Unit)? = null
 
+    /** Playing, position and track as Soloist reports them over its socket. */
+    @Volatile var onPlayback: ((playing: Boolean?, positionMs: Long?, uri: String?) -> Unit)? = null
+
     private val client = OkHttpClient.Builder().pingInterval(30, TimeUnit.SECONDS).build()
 
     private fun prefs() = app.getSharedPreferences("soloist", Context.MODE_PRIVATE)
@@ -166,6 +169,16 @@ object SoloistManager {
         prefs().edit().putInt("stream_level", level).putBoolean("normalize", normalize).apply()
         _state.update { it.copy(streamLevel = level, normalize = normalize) }
         if (process?.isAlive == true) restart()
+    }
+
+    /** Outify's crossfade: the audio shim reads this file again every second, no restart. */
+    fun setCrossfade(millis: Int) {
+        if (!::app.isInitialized) return
+        runCatching {
+            val file = SoloistRuntime.crossfadeFile(app)
+            file.parentFile?.mkdirs()
+            file.writeText("$millis $millis")
+        }.onFailure { Log.w(TAG, "cannot set the crossfade: $it") }
     }
 
     /** Writes quality and normalization into Soloist's settings, before it starts. */
@@ -547,6 +560,9 @@ object SoloistManager {
         }
     }
 
+    private fun JSONObject.position(): Long? =
+        optJSONObject("position")?.optLong("position_ms", -1)?.takeIf { it >= 0 }
+
     private fun connect() {
         val port = socketPort
         if (port == 0 || process?.isAlive != true) return
@@ -562,7 +578,23 @@ object SoloistManager {
                         if (loggedIn) onSystemVolumeChanged()
                     }
                     "device_changed" -> _state.update { it.copy(active = event.optBoolean("is_active")) }
-                    "playback_state" -> _state.update { it.copy(active = event.optBoolean("is_active", it.active)) }
+                    "playback_state" -> {
+                        _state.update { it.copy(active = event.optBoolean("is_active", it.active)) }
+                        val status = event.optString("status")
+                        onPlayback?.invoke(
+                            if (status.isEmpty()) null else status == "playing" || status == "buffering",
+                            event.position(),
+                            event.optJSONObject("item")?.optString("uri")?.ifEmpty { null },
+                        )
+                    }
+                    "position_sync" -> onPlayback?.invoke(
+                        event.optJSONObject("position")?.let { it.optDouble("speed", 0.0) > 0 },
+                        event.position(),
+                        null,
+                    )
+                    "track_changed" -> onPlayback?.invoke(
+                        null, null, event.optJSONObject("item")?.optString("uri")?.ifEmpty { null },
+                    )
                     "error" -> Log.w(TAG, "ws error: $text")
                 }
             }

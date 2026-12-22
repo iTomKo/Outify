@@ -96,7 +96,8 @@ class MiniPlayerViewModel @Inject constructor(
 
     fun setAudio(audio: PlayableAudio?) {
         if (audio == null) {
-            spirc.playerPause()
+            // A refused pause would leave music playing without any controls.
+            if (!spirc.playerPause() && playbackStateHolder.state.value.isPlaying) return
             playbackStateHolder.dismissPlayer()
             return
         }

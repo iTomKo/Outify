@@ -78,6 +78,19 @@ fun playbackRoute(
         ?: PlaybackRoute.Unavailable
 }
 
+/** A held sample brought up to date from Soloist's own events; null keeps the old value. */
+fun ConnectPlayback.withSoloist(playing: Boolean?, positionMs: Long?, uri: String?, nowMs: Long): ConnectPlayback {
+    val newSong = uri != null && uri != this.uri
+    return copy(
+        uri = uri ?: this.uri,
+        playing = playing ?: this.playing,
+        // shortcut: a new song keeps the old duration until Connect is back; parse it from the event if that shows.
+        positionMs = positionMs ?: if (newSong) 0 else this.positionMs,
+        sampledAtMs = if (positionMs != null || newSong) nowMs else sampledAtMs,
+        buffering = false,
+    )
+}
+
 /** Capture the target at the gesture, before any dispatcher/debounce delay. */
 fun remoteCommand(
     snapshot: ConnectPlayback?,

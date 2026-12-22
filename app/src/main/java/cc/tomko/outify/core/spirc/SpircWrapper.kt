@@ -1,5 +1,6 @@
 package cc.tomko.outify.core.spirc
 
+import cc.tomko.outify.playback.model.RepeatMode
 import android.content.Context
 import android.content.Intent
 import android.util.Log
@@ -229,7 +230,6 @@ class SpircWrapper @Inject constructor(
     /** Reflects a lifecycle state published by [SpircController]. */
     fun onStateChanged(state: SpircState) {
         _isUsable.value = state.isUsable
-        if (!state.isUsable) connectPlayback.clear()
     }
 
     @Synchronized

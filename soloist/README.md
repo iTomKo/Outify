@@ -108,6 +108,8 @@ Soloist announces a song when it decodes it, as far ahead of the music as the
 stream keeps (`L`): the player shows it once that much has been heard, and its
 position runs from the music written to the output, not from the clock.
 
+Outify's crossfade setting is written to `SQUARE_XFADE_CONF`.
+
 Soloist makes its own crossfade when the account's playback settings on
 Spotify's side say so (`getAudioTransition: crossfade` in its log); nothing
 here turns it off, and Square then makes none of its own over it.
@@ -120,45 +122,37 @@ whenever playback moved to another device.
 ## Limitations and what is missing for a full client
 
 While Soloist is enabled it *is* the phone's Connect device and librespot's own
-device is hidden, so every playback feature has to be routed to Soloist
-(`SpircWrapper`: `loadOnSoloist`, `queueOnSoloist`, `routeRemote`). Hidden
-librespot is never edited or activated for them.
+device is hidden, so playback features are routed to Soloist (`SpircWrapper`:
+`loadOnSoloist`, `queueOnSoloist`, `routeRemote`) and hidden librespot is never
+edited or activated for them.
 
-Done:
+Done: start a context or track, transport, volume, seek, shuffle, repeat, and
+add to queue (over Soloist's local socket).
 
-- Start a context or track (`SpClient.playOnDevice`), transport commands,
-  volume, seek, shuffle and repeat (Connect commands to the Soloist device).
-- Add to queue (`SpClient.addToQueueOnDevice`, the `add_to_queue` Connect
-  command with a `provider: queue` track).
+Not done, in the order they would matter:
 
-Jams: while this account is in a Jam, `addToQueue`, `playNext` and `setQueue`
-add the tracks to the Jam's queue (`JamClient.addToQueue`, a
+1. **Play next and `setQueue`** append after what is queued already: Connect has
+   no "insert at front" without the queue's current revision (`set_queue` needs
+   `queue_revision`, `next_tracks`, `prev_tracks`). Replacing or removing queued
+   tracks is not possible either.
+2. **Queue length.** The queue sheet shows what the Connect state of the
+   Soloist device lists.
+3. **Local files** (`localLoad`) are refused: Soloist cannot play them.
+4. **Queue errors** are not reported; a refused command is silent.
+5. **Hardening.** See "Security model": no filesystem/syscall sandbox, and the
+   control socket is unauthenticated.
+6. **Not verified on every account type or device.**
+
+## Jam queue
+
+While this account is in a Jam, `addToQueue`, `playNext` and `setQueue` add the
+tracks to the Jam's queue (`JamClient.addToQueue`, a
 `POST /social-connect/v2/sessions/<id>/commands/from/<device>` with an
 `add_to_queue` command, as guests may do). Removing or reordering other
 people's tracks is not implemented: how Spotify allows it (and what the host's
 "let others change what's playing" setting does) is not documented, and the
 endpoint is unofficial. The body shape is taken from a third-party client
 (Starless) and is untested here.
-
-Known gaps, in the order they would matter:
-
-1. **Play next.** Connect has no "insert at front" without the queue's current
-   revision (`set_queue` needs `queue_revision`, `next_tracks`, `prev_tracks`),
-   which Outify does not read from the Soloist device. Play next therefore
-   appends after the tracks already queued. To fix it: read the device's queue
-   and revision from the Connect state, then send `set_queue`.
-2. **Replace or reorder the queue.** `setQueue` (saved queues) appends the
-   tracks after the playing one instead of replacing the queue, for the same
-   reason as above. Removing a queued track is not possible either.
-3. **Reading the Soloist queue.** The queue sheet and "next tracks" read
-   librespot's state, which is empty while Soloist plays. They need the queue
-   from the Connect state of the Soloist device.
-4. **Local files.** `localLoad` is refused: Soloist cannot play local files.
-5. **Errors.** Queue commands are fire-and-forget on a background thread; a
-   refused command is only reported as a toast.
-6. **Not run on a device.** The Connect payloads follow the `add_to_queue` shape
-   Spotify's own clients send, and are covered by unit tests of the JSON built,
-   but have not been checked against Spotify's servers for every account type.
 
 ## Security model
 

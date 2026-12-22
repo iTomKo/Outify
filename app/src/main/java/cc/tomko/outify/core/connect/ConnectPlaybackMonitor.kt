@@ -44,14 +44,29 @@ class ConnectPlaybackMonitor @Inject constructor(
     private var started = false
     private val epoch = java.util.concurrent.atomic.AtomicLong()
     private val commandMutex = Mutex()
+    /** The sample is kept from before Connect was lost; Soloist's socket keeps it current. */
+    private var held = false
 
     fun start(ready: StateFlow<Boolean>) {
         if (started) return
         started = true
+        SoloistManager.onPlayback = { playing, positionMs, uri ->
+            scope.launch {
+                val current = snapshot.value
+                if (held && current != null) {
+                    publish(current.withSoloist(playing, positionMs, uri, System.currentTimeMillis()))
+                }
+            }
+        }
+        // Soloist stopped or handed playback on while the sample was held: nothing to keep.
+        scope.launch {
+            SoloistManager.state.collect { if (held && !(it.running && it.active)) clear() }
+        }
         scope.launch {
             combine(ready, sessions.current) { usable, lease -> usable to lease }
                 .collectLatest { (usable, lease) ->
-                    clear()
+                    // A rebuild drops the lease too; Soloist has its own sign-in and plays on.
+                    lose()
                     if (!usable || lease == null) return@collectLatest
                     while (isActive) {
                         try {
@@ -61,17 +76,17 @@ class ConnectPlaybackMonitor @Inject constructor(
                             }
                             currentCoroutineContext().ensureActive()
                             if (!ready.value || readEpoch != epoch.get() || sessions.current.value != lease
-                                || next.target.session != lease.session
+                                || next.target.session != lease.session || next.target.deviceId.isBlank()
                             ) {
-                                clear()
+                                lose()
                             } else {
-                                holder.applyConnectPlayback(next)
-                                _snapshot.value = next
+                                held = false
+                                publish(next)
                             }
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (_: Exception) {
-                            clear()
+                            lose()
                         }
                         delay(500)
                     }
@@ -100,7 +115,26 @@ class ConnectPlaybackMonitor @Inject constructor(
         }
     }
 
+    private fun publish(next: ConnectPlayback) {
+        holder.applyConnectPlayback(next)
+        _snapshot.value = next
+    }
+
+    /**
+     * Connect has nothing to say (poll failed, librespot rebuilding, no active device).
+     * Soloist is its own process and plays on: keep the player while it has playback.
+     */
+    private fun lose() {
+        val device = snapshot.value?.target?.deviceId
+        val soloist = SoloistManager.state.value
+        if (SoloistManager.drivesLocally(device) && soloist.running && soloist.active) {
+            if (!held) SoloistManager.command("get_state")
+            held = true
+        } else clear()
+    }
+
     fun clear() {
+        held = false
         epoch.incrementAndGet()
         _snapshot.value = null
         _error.value = null
@@ -164,7 +198,7 @@ class ConnectPlaybackMonitor @Inject constructor(
     private fun soloistLocal(command: ConnectCommand, current: ConnectPlayback): Boolean? {
         val device = command.target.deviceId
         if (current.target.deviceId != device || !SoloistManager.drivesLocally(device)) return null
-        if (sessions.current.value?.session != command.target.session) return false
+        if (!held && sessions.current.value?.session != command.target.session) return false
         val play = command.play
         val sent = when {
             // Soloist's play takes only a URI: a start track still goes through Spotify.
