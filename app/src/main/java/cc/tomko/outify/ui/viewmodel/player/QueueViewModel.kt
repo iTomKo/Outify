@@ -13,14 +13,20 @@ import cc.tomko.outify.data.repository.SavedQueueRepository
 import cc.tomko.outify.data.repository.SettingsRepository
 import cc.tomko.outify.playback.PlaybackStateHolder
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -35,7 +41,13 @@ import kotlin.math.min
 /**
  * @param isQueue whether this entry was inserted by user manually (true) or if it's from context (false)
  */
-data class QueueEntry(val id: Long, val audio: PlayableAudio, val isQueue: Boolean)
+data class QueueEntry(
+    val id: Long,
+    val audio: PlayableAudio,
+    val isQueue: Boolean,
+    /** The song playing now; the same song can be in the queue again. */
+    val isCurrent: Boolean = false,
+)
 
 @HiltViewModel
 class QueueViewModel @Inject constructor(
@@ -70,7 +82,9 @@ class QueueViewModel @Inject constructor(
             initialValue = false
         )
 
-    val isShuffling: StateFlow<Boolean> = settingsRepository.shuffleEnabled
+    val isShuffling: StateFlow<Boolean> = playbackStateHolder.state
+        .map { it.shuffleEnabled }
+        .distinctUntilChanged()
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
@@ -91,6 +105,7 @@ class QueueViewModel @Inject constructor(
         private const val INITIAL_LOAD_SIZE = 20
         private const val PAGE_SIZE = 15
         private const val PREFETCH_THRESHOLD = 5
+        private const val SETTLE_MS = 2_000L
 
         private val uidCounter = AtomicLong(0L)
         private fun nextId(): Long = uidCounter.incrementAndGet()
@@ -103,72 +118,82 @@ class QueueViewModel @Inject constructor(
     private var allPreviousUris: List<QueueTrackDto> = emptyList()
     private var allNextUris: List<QueueTrackDto> = emptyList()
 
-    private var unloadedPreviousHead: List<QueueTrackDto> = emptyList()
-    private var unloadedNextTail: List<QueueTrackDto> = emptyList()
+    private val edits = MutableStateFlow(0)
 
     private var previousLoadJob: Job? = null
     private var nextLoadJob: Job? = null
 
     fun toggleShuffle() {
         val newValue = !isShuffling.value
-
-        viewModelScope.launch {
-            settingsRepository.setShuffle(newValue)
+        viewModelScope.launch(Dispatchers.IO) {
             spirc.shuffle(newValue)
-            loadQueue(currentAudio.value)
+            edits.update { it + 1 }
         }
+    }
+
+    /**
+     * Keeps the list in step with the player while the sheet is open: another track, shuffle, an
+     * edit from elsewhere. After an edit here the player gets [SETTLE_MS] to report the new order;
+     * if it refused the edit, the real queue comes back.
+     */
+    suspend fun followQueue(isDragging: Flow<Boolean>) {
+        _queueState.value = QueueState(isLoading = true) // not the list from the last time
+        var seenEdits = edits.value
+        combine(
+            playbackStateHolder.state.map { it.currentAudio }.distinctUntilChangedBy { it?.uri },
+            spirc.connectPlayback.snapshot.map { it?.previousTracks to it?.nextTracks }.distinctUntilChanged(),
+            edits,
+            isDragging,
+        ) { audio, _, edit, dragging -> Triple(audio, edit, dragging) }
+            .collectLatest { (audio, edit, dragging) ->
+                if (dragging) return@collectLatest
+                if (edit != seenEdits) delay(SETTLE_MS)
+                seenEdits = edit
+                loadQueue(audio)
+            }
     }
 
     val currentTrackEntry: QueueEntry?
         get() = _queueState.value.tracks.getOrNull(_queueState.value.currentIndex)
 
-    suspend fun loadQueue(currentAudio: PlayableAudio?) {
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                _queueState.update { it.copy(isLoading = true, error = null) }
+    private suspend fun loadQueue(currentAudio: PlayableAudio?) = withContext(Dispatchers.IO) {
+        val previous = loadPreviousUris()
+        val next = loadNextUris()
+        val shown = _queueState.value
+        if (shown.tracks.isNotEmpty() && currentTrackEntry?.audio?.uri == currentAudio?.uri
+            && previous == allPreviousUris && next == allNextUris
+        ) return@withContext
 
-                allPreviousUris = loadPreviousUris()
-                allNextUris = loadNextUris()
+        previousLoadJob?.cancel()
+        nextLoadJob?.cancel()
+        try {
+            _queueState.update { it.copy(isLoading = it.tracks.isEmpty(), error = null) }
 
-                val currentIndex = allPreviousUris.size
-                val total =
-                    allPreviousUris.size + (if (currentAudio != null) 1 else 0) + allNextUris.size
+            val currentIndex = previous.size
+            val total = previous.size + (if (currentAudio != null) 1 else 0) + next.size
 
-                val half = INITIAL_LOAD_SIZE / 2
-                val startIndex = max(0, currentIndex - half)
-                val endIndex = min(total, currentIndex + half + 1)
+            // At least as much as was shown, so a reload does not cut a list that was scrolled.
+            val half = INITIAL_LOAD_SIZE / 2
+            val startIndex = max(0, currentIndex - max(half, shown.currentIndex))
+            val endIndex = min(total, currentIndex + 1 + max(half, shown.tracks.size - shown.currentIndex - 1))
 
-                val initialEntries = loadAudioInRange(startIndex, endIndex, currentAudio)
-
-                unloadedPreviousHead = allPreviousUris.take(startIndex)
-                val loadedNextCount = max(0, endIndex - allPreviousUris.size - 1)
-                unloadedNextTail = allNextUris.drop(loadedNextCount)
-
-                _queueState.update {
-                    it.copy(
-                        tracks = initialEntries,
-                        currentIndex = initialEntries
-                            .indexOfFirst { entry -> currentAudio != null && entry.audio.uri == currentAudio.uri }
-                            .let { idx -> if (idx >= 0) idx else 0 },
-                        totalSize = total,
-                        loadedRange = startIndex until endIndex,
-                        isLoading = false,
-                        isLoadingPrevious = false,
-                        isLoadingNext = false,
-                        error = null
-                    )
-                }
-            } catch (e: Exception) {
-                _queueState.update { it.copy(isLoading = false, error = e.message) }
-            }
-        }.join()
+            val entries = loadAudioInRange(startIndex, endIndex, previous, currentAudio, next)
+            allPreviousUris = previous
+            allNextUris = next
+            _queueState.value = QueueState(
+                tracks = entries,
+                currentIndex = entries.indexOfFirst { it.isCurrent }.coerceAtLeast(0),
+                totalSize = total,
+                loadedRange = startIndex until endIndex,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _queueState.update { it.copy(isLoading = false, error = e.message) }
+        }
     }
 
-    fun onScrollPositionChanged(
-        firstVisibleIndex: Int,
-        lastVisibleIndex: Int,
-        currentAudio: PlayableAudio?
-    ) {
+    fun onScrollPositionChanged(firstVisibleIndex: Int, lastVisibleIndex: Int) {
         val state = _queueState.value
         if (state.isLoading || state.tracks.isEmpty()) return
         if (state.isLoadingPrevious || state.isLoadingNext) return
@@ -178,13 +203,13 @@ class QueueViewModel @Inject constructor(
         val canonicalLast = loadedRange.first + lastVisibleIndex
 
         if (canonicalFirst < loadedRange.first + PREFETCH_THRESHOLD && loadedRange.first > 0) {
-            loadPreviousPage(currentAudio)
+            loadPreviousPage()
         } else if (canonicalLast > loadedRange.last - PREFETCH_THRESHOLD && loadedRange.last + 1 < state.totalSize) {
-            loadNextPage(currentAudio)
+            loadNextPage()
         }
     }
 
-    private fun loadPreviousPage(currentAudio: PlayableAudio?) {
+    private fun loadPreviousPage() {
         if (previousLoadJob?.isActive == true) return
         previousLoadJob = viewModelScope.launch(Dispatchers.IO) {
             try {
@@ -195,38 +220,36 @@ class QueueViewModel @Inject constructor(
 
                 _queueState.update { it.copy(isLoadingPrevious = true, error = null) }
 
-                val newEntries = loadAudioInRange(newStartIndex, currentRange.first, currentAudio)
-
-                unloadedPreviousHead = unloadedPreviousHead.drop(newEntries.size)
+                val newEntries = loadAudioInRange(newStartIndex, currentRange.first)
 
                 _queueState.update { current ->
                     current.copy(
                         tracks = newEntries + current.tracks,
                         currentIndex = current.currentIndex + newEntries.size,
-                        loadedRange = newStartIndex until current.loadedRange.last,
+                        loadedRange = newStartIndex..current.loadedRange.last,
                         isLoadingPrevious = false
                     )
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _queueState.update { it.copy(isLoadingPrevious = false, error = e.message) }
             }
         }
     }
 
-    private fun loadNextPage(currentAudio: PlayableAudio?) {
+    private fun loadNextPage() {
         if (nextLoadJob?.isActive == true) return
         nextLoadJob = viewModelScope.launch(Dispatchers.IO) {
             try {
                 val state = _queueState.value
                 val currentRange = state.loadedRange
-                val newEndIndex = min(state.totalSize, currentRange.last + PAGE_SIZE)
+                val newEndIndex = min(state.totalSize, currentRange.last + 1 + PAGE_SIZE)
                 if (newEndIndex <= currentRange.last + 1) return@launch
 
                 _queueState.update { it.copy(isLoadingNext = true, error = null) }
 
-                val newEntries = loadAudioInRange(currentRange.last, newEndIndex, currentAudio)
-
-                unloadedNextTail = unloadedNextTail.drop(newEntries.size)
+                val newEntries = loadAudioInRange(currentRange.last + 1, newEndIndex)
 
                 _queueState.update { current ->
                     current.copy(
@@ -235,163 +258,75 @@ class QueueViewModel @Inject constructor(
                         isLoadingNext = false
                     )
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _queueState.update { it.copy(isLoadingNext = false, error = e.message) }
             }
         }
     }
 
+    /** The entries at [startIndex] until [endIndex] of previous + current + next. */
     private suspend fun loadAudioInRange(
         startIndex: Int,
         endIndex: Int,
-        currentAudio: PlayableAudio?
+        previous: List<QueueTrackDto> = allPreviousUris,
+        currentAudio: PlayableAudio? = null,
+        next: List<QueueTrackDto> = allNextUris,
     ): List<QueueEntry> = withContext(Dispatchers.IO) {
-
-        // 3. Keep track of the full DTO to preserve the isQueue value
-        val urisToLoad = mutableListOf<Pair<Int, QueueTrackDto>>()
-        val currentTrackIndex = allPreviousUris.size
-
-        for (i in startIndex until endIndex) {
-            when {
-                i < allPreviousUris.size -> {
-                    urisToLoad += i to allPreviousUris[i]
-                }
-
-                i == currentTrackIndex && currentAudio != null -> {
-                    // Current audio is already loaded.
-                }
-
-                i > currentTrackIndex -> {
-                    val nextIndex = i - currentTrackIndex - 1
-
-                    if (nextIndex < allNextUris.size) {
-                        urisToLoad += i to allNextUris[nextIndex]
-                    }
-                }
-            }
+        val slots = (startIndex until endIndex).map { i ->
+            if (i < previous.size) previous[i] else next.getOrNull(i - previous.size - 1)
         }
+        // A failed lookup throws: a page with holes would lose those songs at the next edit.
+        val (trackUris, episodeUris) = slots.mapNotNull { it?.uri }.distinct()
+            .partition { it.startsWith("spotify:track:") }
+        val byUri = metadata.getTrackMetadata(trackUris).associate { it.uri to it.toPlayableAudio() } +
+            metadata.getEpisodeMetadata(episodeUris).associate { it.uri to it.toPlayableAudio() }
 
-        // 4. Extract the string URI from the DTO for metadata fetching
-        val trackUris = urisToLoad
-            .filter { (_, dto) -> dto.uri.startsWith("spotify:track:") }
-            .map { (_, dto) -> dto.uri }
-
-        val episodeUris = urisToLoad
-            .filter { (_, dto) -> !dto.uri.startsWith("spotify:track:") }
-            .map { (_, dto) -> dto.uri }
-
-        val tracks = runCatching {
-            metadata.getTrackMetadata(trackUris)
-        }.getOrDefault(emptyList())
-
-        val episodes = runCatching {
-            metadata.getEpisodeMetadata(episodeUris)
-        }.getOrDefault(emptyList())
-
-        val tracksByUri = tracks.associateBy { it.uri }
-
-        val episodesByUri = episodes
-            .mapIndexedNotNull { index, episode ->
-                episodeUris.getOrNull(index)?.let { uri ->
-                    uri to episode
-                }
-            }
-            .toMap()
-
-        buildList {
-            for (i in startIndex until endIndex) {
-                when {
-                    i < allPreviousUris.size -> {
-                        val dto = allPreviousUris[i]
-
-                        // 5. Pass dto.isQueue down to QueueEntry
-                        tracksByUri[dto.uri]?.let {
-                            add(QueueEntry(nextId(), it.toPlayableAudio(), dto.isQueue))
-                        }
-
-                        episodesByUri[dto.uri]?.let {
-                            add(QueueEntry(nextId(), it.toPlayableAudio(), dto.isQueue))
-                        }
-                    }
-
-                    i == currentTrackIndex -> {
-                        currentAudio?.let {
-                            // Current playing track usually isn't marked as "in queue"
-                            add(QueueEntry(nextId(), it, false))
-                        }
-                    }
-
-                    i > currentTrackIndex -> {
-                        val nextIndex = i - currentTrackIndex - 1
-
-                        if (nextIndex < allNextUris.size) {
-                            val dto = allNextUris[nextIndex]
-
-                            tracksByUri[dto.uri]?.let {
-                                add(QueueEntry(nextId(), it.toPlayableAudio(), dto.isQueue))
-                            }
-
-                            episodesByUri[dto.uri]?.let {
-                                add(QueueEntry(nextId(), it.toPlayableAudio(), dto.isQueue))
-                            }
-                        }
-                    }
-                }
-            }
+        slots.mapIndexedNotNull { offset, dto ->
+            if (startIndex + offset == previous.size) currentAudio?.let { QueueEntry(nextId(), it, false, isCurrent = true) }
+            else dto?.let { d -> byUri[d.uri]?.let { QueueEntry(nextId(), it, d.isQueue) } }
         }
     }
 
-    private suspend fun syncQueueToSpirc() = withContext(Dispatchers.IO) {
+    /** Takes over the list as the user arranged it; [entries] are the loaded ones. */
+    fun setQueueEntries(entries: List<QueueEntry>) {
         val state = _queueState.value
-
-        // 6. Map the loaded tracks back into QueueTrackDtos so pagination retains the isQueue flag
-        val loadedPreviousUris =
-            state.tracks.take(state.currentIndex).map { QueueTrackDto(it.audio.uri, it.isQueue) }
-        val loadedNextUris = state.tracks.drop(state.currentIndex + 1)
-            .map { QueueTrackDto(it.audio.uri, it.isQueue) }
-
-        val newPreviousUris = unloadedPreviousHead + loadedPreviousUris
-        val newNextUris = loadedNextUris + unloadedNextTail
-
-        // Keep local caches in sync so pagination still works correctly
-        allPreviousUris = newPreviousUris
-        allNextUris = newNextUris
-
-        try {
-            // 7. Strip the DTO down to raw URIs for Spirc (assuming it still only takes Array<String>)
-            spirc.setQueue(newNextUris.map { it.uri }.toTypedArray(), currentTrackEntry?.audio?.uri)
-        } catch (e: Exception) {
-            _queueState.update { it.copy(error = e.message) }
-        }
-    }
-
-    fun setQueueEntries(
-        entries: List<QueueEntry>,
-        startIndex: Int = _queueState.value.currentIndex
-    ) {
-        if (entries.isEmpty()) {
-            _queueState.value = QueueState()
+        val playing = playbackStateHolder.state.value.currentAudio?.uri
+        val was = entries.indexOfFirst { it.isCurrent }
+        // The song may have ended during the drag: then the next one of that name is current.
+        val index = (maxOf(was, 0)..entries.lastIndex).firstOrNull { entries[it].audio.uri == playing }
+        if (index == null) {
+            edits.update { it + 1 }
             return
         }
-        val safeIndex = startIndex.coerceIn(0, entries.size - 1)
-        _queueState.value = QueueState(
-            tracks = entries,
-            currentIndex = safeIndex,
-            totalSize = unloadedPreviousHead.size + entries.size + unloadedNextTail.size,
-            loadedRange = unloadedPreviousHead.size until (unloadedPreviousHead.size + entries.size)
-        )
-        viewModelScope.launch { syncQueueToSpirc() }
-    }
+        previousLoadJob?.cancel()
+        nextLoadJob?.cancel()
+        val head = allPreviousUris.take(state.loadedRange.first)
+        val tail = allNextUris.drop((state.loadedRange.last - allPreviousUris.size).coerceAtLeast(0))
+        val arranged = entries.mapIndexed { i, entry -> entry.copy(isCurrent = i == index) }
+        val dtos = arranged.map { QueueTrackDto(it.audio.uri, it.isQueue) }
+        allPreviousUris = head + dtos.take(index)
+        allNextUris = dtos.drop(index + 1) + tail
+        val upcoming = allNextUris.map { it.uri }
 
-    fun debouncedSaveToRepository(entries: List<QueueEntry>) {
-        viewModelScope.launch {
-            val queue = SavedQueue(
+        _queueState.value = QueueState(
+            tracks = arranged,
+            currentIndex = index,
+            totalSize = head.size + entries.size + tail.size,
+            loadedRange = head.size until (head.size + entries.size)
+        )
+        savedQueueRepository.debouncedSaveQueue(
+            SavedQueue(
                 id = "current",
                 name = "Current Queue",
-                trackUris = entries.map { it.audio.uri },
-                currentIndex = _queueState.value.currentIndex
+                trackUris = allPreviousUris.map { it.uri } + playing!! + upcoming,
+                currentIndex = allPreviousUris.size,
             )
-            savedQueueRepository.debouncedSaveQueue(queue)
+        )
+        viewModelScope.launch(Dispatchers.IO) {
+            spirc.setQueue(upcoming.toTypedArray(), playing)
+            edits.update { it + 1 }
         }
     }
 

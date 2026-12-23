@@ -629,7 +629,11 @@ pub async fn remote_command(command: crate::remote_playback::Command) -> Result<
         crate::remote_playback::validate(&spirc.current_connect_devices()?, &command, spirc.session().device_id())
     };
     guard()?;
-    let (method, endpoint, body) = crate::remote_playback::wire(&command, spirc.session().device_id())?;
+    let (method, endpoint, body) = if command.action == "set_queue" {
+        crate::remote_playback::wire_set_queue(&spirc.current_connect_devices()?, &command, spirc.session().device_id())?
+    } else {
+        crate::remote_playback::wire(&command, spirc.session().device_id())?
+    };
     crate::native_request::request_guarded(spirc.session(), &identity, method, &endpoint,
         "application/json", &body, true, guard).await?;
     Ok(())
@@ -677,6 +681,7 @@ async fn device_command(
         value: None,
         play,
         queue_uri,
+        queue: None,
     };
     let (method, endpoint, body) = crate::remote_playback::wire(&command, &local)?;
     let guard = || {

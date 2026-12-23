@@ -115,12 +115,12 @@ fun SharedTransitionScope.QueueBottomSheet(
     var showSwitcher by remember { mutableStateOf(false) }
     var showSaveDialog by remember { mutableStateOf(false) }
 
-    LaunchedEffect(viewModel, activeQueueId) {
-        viewModel.loadQueue(currentTrack)
-    }
-
     var localTracks by remember { mutableStateOf(queueState.tracks) }
     var isDragging by remember { mutableStateOf(false) }
+
+    LaunchedEffect(viewModel) {
+        viewModel.followQueue(snapshotFlow { isDragging })
+    }
 
     LaunchedEffect(queueState.tracks) {
         if (!isDragging) localTracks = queueState.tracks
@@ -160,7 +160,6 @@ fun SharedTransitionScope.QueueBottomSheet(
                     viewModel.onScrollPositionChanged(
                         maxOf(0, first - 1),
                         maxOf(0, last - 1),
-                        currentTrack
                     )
                 }
             }
@@ -182,9 +181,7 @@ fun SharedTransitionScope.QueueBottomSheet(
         }
     }
 
-    val currentTrackIndex = remember(localTracks, currentTrack) {
-        localTracks.indexOfFirst { it.audio.uri == currentTrack?.uri }
-    }
+    val currentTrackIndex = remember(localTracks) { localTracks.indexOfFirst { it.isCurrent } }
 
     val coroutineScope = rememberCoroutineScope()
     val showScrollToCurrent = remember(listState, currentTrackIndex) {
@@ -409,7 +406,7 @@ fun SharedTransitionScope.QueueBottomSheet(
                                         }
                                     } else {
                                         if (!prevIsNext || prevItem?.isQueue == true) {
-                                            rawHeaderText = "Up next"
+                                            rawHeaderText = stringResource(R.string.common_up_next)
                                             rawHeaderColor =
                                                 MaterialTheme.colorScheme.onSurfaceVariant
                                         }
@@ -500,9 +497,6 @@ fun SharedTransitionScope.QueueBottomSheet(
                                                             isDragging = false
 
                                                             viewModel.setQueueEntries(localTracks)
-                                                            viewModel.debouncedSaveToRepository(
-                                                                localTracks
-                                                            )
                                                         }
                                                     ),
                                                     onClick = {}
@@ -527,27 +521,10 @@ fun SharedTransitionScope.QueueBottomSheet(
                                                             )
                                                         },
                                                         onTrigger = {
-                                                            val currentUri = currentTrack?.uri
-                                                            val mutable =
-                                                                localTracks.toMutableList()
-                                                            mutable.remove(item)
-                                                            val currentIdx =
-                                                                mutable.indexOfFirst { it.audio.uri == currentUri }
-                                                            val insertAt =
-                                                                (currentIdx + 1).coerceIn(
-                                                                    0,
-                                                                    mutable.size
-                                                                )
-                                                            mutable.add(insertAt, item)
-                                                            val newCurrentIdx =
-                                                                mutable.indexOfFirst { it.audio.uri == currentUri }
-                                                                    .coerceAtLeast(0)
+                                                            val rest = localTracks - item
+                                                            val after = rest.indexOfFirst { it.isCurrent } + 1
                                                             viewModel.setQueueEntries(
-                                                                mutable,
-                                                                newCurrentIdx
-                                                            )
-                                                            viewModel.debouncedSaveToRepository(
-                                                                mutable
+                                                                rest.take(after) + item + rest.drop(after)
                                                             )
                                                         }
                                                     ),
@@ -562,20 +539,7 @@ fun SharedTransitionScope.QueueBottomSheet(
                                                             )
                                                         },
                                                         onTrigger = {
-                                                            val currentUri = currentTrack?.uri
-                                                            val mutable =
-                                                                localTracks.toMutableList()
-                                                            mutable.remove(item)
-                                                            val newCurrentIdx =
-                                                                mutable.indexOfFirst { it.audio.uri == currentUri }
-                                                                    .coerceAtLeast(0)
-                                                            viewModel.setQueueEntries(
-                                                                mutable,
-                                                                newCurrentIdx
-                                                            )
-                                                            viewModel.debouncedSaveToRepository(
-                                                                mutable
-                                                            )
+                                                            viewModel.setQueueEntries(localTracks - item)
                                                         }
                                                     )
                                                 )

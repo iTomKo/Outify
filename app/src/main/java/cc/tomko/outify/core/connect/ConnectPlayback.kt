@@ -1,5 +1,6 @@
 package cc.tomko.outify.core.connect
 
+import cc.tomko.outify.core.spirc.QueueTrackDto
 import cc.tomko.outify.data.repository.CollectionSession
 import kotlinx.serialization.Serializable
 
@@ -38,8 +39,8 @@ data class ConnectPlayback(
     val repeatTrack: Boolean,
     val volume: Int? = null,
     val allowed: List<String> = emptyList(),
-    /** What the active device plays next; a Jam's queue is the host's. */
-    val queue: List<cc.tomko.outify.core.spirc.QueueTrackDto> = emptyList(),
+    val previousTracks: List<QueueTrackDto> = emptyList(),
+    val nextTracks: List<QueueTrackDto> = emptyList(),
 ) {
     val isLocal: Boolean get() = target.deviceId.isNotBlank() && target.deviceId == localDeviceId
     val isRemote: Boolean get() = target.deviceId.isNotBlank() && !isLocal
@@ -58,6 +59,8 @@ data class ConnectCommand(
     val action: String,
     val value: Long? = null,
     val play: ConnectPlay? = null,
+    /** Everything that plays next, in order, for "set_queue". */
+    val queue: List<String>? = null,
 )
 
 sealed interface PlaybackRoute {

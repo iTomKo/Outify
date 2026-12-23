@@ -118,6 +118,17 @@ class SpircWrapper @Inject constructor(
         }
     }
 
+    /**
+     * Replaces what plays after [playingTrackUri] on the device that has playback (Soloist or
+     * another one). null: this phone's librespot has it, or nobody.
+     */
+    private fun replaceRemoteQueue(uris: List<String>, playingTrackUri: String?): Boolean? {
+        val current = connectPlayback.snapshot.value?.takeIf { it.isRemote } ?: return null
+        if (playingTrackUri != current.uri) return false // edited for a song that is over
+        val command = connectPlayback.capture("set_queue") ?: return false
+        return connectPlayback.submit(command.copy(queue = uris))
+    }
+
     /** The in-app Soloist player's device id while it has playback and its local socket is up. */
     private fun soloistDevice(): String? =
         connectPlayback.snapshot.value?.target?.deviceId?.takeIf { SoloistManager.drivesLocally(it) }
@@ -375,17 +386,36 @@ class SpircWrapper @Inject constructor(
         }
     }
 
+    /** Replaces what plays after [playingTrackUri]. false: refused, the queue is as it was. */
     override fun setQueue(uris: Array<String>, playingTrackUri: String?): Boolean {
-        queueInJam(uris.toList())?.let { return it }
-        // With Soloist on, its queue is the real one; hidden librespot must not be edited or activated.
-        queueOnSoloist(uris.toList())?.let { return it }
+        // The Jam's queue is shared: tracks can be added, not removed or reordered.
+        if (jam.state.value != null) return false
         if (!requireReady("setQueue")) return false
-        // Remote queue editing is not implemented; it must not steal playback.
+        replaceRemoteQueue(uris.toList(), playingTrackUri)?.let { return it }
+        // Hidden librespot must not be edited or activated while Soloist is the player.
+        if (SoloistManager.isEnabled()) return false
         if (connectPlayback.snapshot.value?.let { it.isLocal || it.target.deviceId.isBlank() } != true) return false
 
         makeThisDeviceActive()
         startForegroundPlaybackService()
         return Spirc.setQueue(uris, playingTrackUri)
+    }
+
+    /** Plays [uris] from [index] on; the tracks after it become the queue. */
+    suspend fun playList(uris: List<String>, index: Int): Boolean {
+        queueInJam(uris)?.let { return it }
+        if (!SoloistManager.isEnabled() && connectPlayback.snapshot.value?.isRemote != true) {
+            return setQueue(uris.toTypedArray())
+        }
+        val first = uris.getOrNull(index) ?: return false
+        if (!load(OutifyUri.fromUriString(first), null)) return false
+        val rest = uris.drop(index + 1)
+        if (rest.isEmpty()) return true
+        // The queue can only follow a song that is already playing.
+        withTimeoutOrNull(20_000) {
+            connectPlayback.snapshot.first { it?.isRemote == true && it.uri == first && it.playing }
+        } ?: return false
+        return connectPlayback.replaceQueue(first, rest)
     }
 
     @Synchronized
@@ -644,7 +674,8 @@ class SpircWrapper @Inject constructor(
      * Gets the previous tracks from queue
      */
     override suspend fun previousTracks(): List<QueueTrackDto> = withContext(Dispatchers.IO) {
-        val previousTracksJson = Spirc.nextTracks()
+        connectPlayback.snapshot.value?.takeIf { it.isRemote }?.let { return@withContext it.previousTracks }
+        val previousTracksJson = Spirc.previousTracks()
         if (previousTracksJson.isEmpty() || previousTracksJson == "[]") return@withContext emptyList()
 
         try {
@@ -659,8 +690,7 @@ class SpircWrapper @Inject constructor(
      * Gets the next tracks from queue
      */
     override suspend fun nextTracks(): List<QueueTrackDto> = withContext(Dispatchers.IO) {
-        // Playing on another device (a Jam host): its queue comes with the Connect state.
-        connectPlayback.snapshot.value?.takeIf { it.isRemote }?.let { return@withContext it.queue }
+        connectPlayback.snapshot.value?.takeIf { it.isRemote }?.let { return@withContext it.nextTracks }
         val nextTracksJson = Spirc.nextTracks()
         if (nextTracksJson.isEmpty() || nextTracksJson == "[]") return@withContext emptyList()
 
@@ -678,8 +708,12 @@ class SpircWrapper @Inject constructor(
      * @return `true` if successful
      */
     override suspend fun playNext(trackUri: String): Boolean {
-        // Connect cannot insert at the front of a queue, so in a Jam or on Soloist it goes after what is queued already.
+        // Connect cannot insert at the front of a Jam's queue, so it goes after what is queued already.
         queueInJam(listOf(trackUri))?.let { return it }
+        connectPlayback.snapshot.value?.takeIf { it.isRemote }?.let { current ->
+            if (replaceRemoteQueue(listOf(trackUri) + current.nextTracks.map { it.uri }, current.uri) == true) return true
+        }
+        // Soloist without playback or with a locked queue: after what is queued already.
         queueOnSoloist(listOf(trackUri))?.let { return it }
         return try {
             withContext(Dispatchers.IO) {
@@ -688,7 +722,9 @@ class SpircWrapper @Inject constructor(
                 val nextUris = nextTracks.map { it.uri }
                 val newQueue = arrayOf(trackUri) + nextUris.toTypedArray()
 
-                setQueue(newQueue, trackUri)
+                // Pass the track that is playing now, not the inserted one: play next only
+                // changes what comes after it, so the current track must keep playing.
+                setQueue(newQueue, playbackStateHolder.state.value.currentAudio?.uri)
             }
         } catch (_: Exception) {
             false

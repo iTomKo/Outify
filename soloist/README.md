@@ -126,26 +126,25 @@ device is hidden, so playback features are routed to Soloist (`SpircWrapper`:
 `loadOnSoloist`, `queueOnSoloist`, `routeRemote`) and hidden librespot is never
 edited or activated for them.
 
-Done: start a context or track, transport, volume, seek, shuffle, repeat, and
-add to queue (over Soloist's local socket).
+Done: start a context or track, transport, volume, seek, shuffle, repeat, add
+to queue (over Soloist's local socket), and the queue view: it follows the
+Connect state while it is open. Play next, reordering and removing send the
+whole new order with Connect's `set_queue` (`wire_set_queue`).
 
 Not done, in the order they would matter:
 
-1. **Play next and `setQueue`** append after what is queued already: Connect has
-   no "insert at front" without the queue's current revision (`set_queue` needs
-   `queue_revision`, `next_tracks`, `prev_tracks`). Replacing or removing queued
-   tracks is not possible either.
-2. **Queue length.** The queue sheet shows what the Connect state of the
-   Soloist device lists.
-3. **Local files** (`localLoad`) are refused: Soloist cannot play them.
-4. **Queue errors** are not reported; a refused command is silent.
-5. **Hardening.** See "Security model": no filesystem/syscall sandbox, and the
+1. **Queue length.** The queue sheet shows what the Connect state of the
+   Soloist device lists, up to 100 tracks each way. While Connect is down
+   the list stays as it last was.
+2. **Local files** (`localLoad`) are refused: Soloist cannot play them.
+3. **Queue errors** are not reported; a refused command is silent.
+4. **Hardening.** See "Security model": no filesystem/syscall sandbox, and the
    control socket is unauthenticated.
-6. **Not verified on every account type or device.**
+5. **Not verified on every account type or device.**
 
 ## Jam queue
 
-While this account is in a Jam, `addToQueue`, `playNext` and `setQueue` add the
+While this account is in a Jam, `addToQueue` and `playNext` add the
 tracks to the Jam's queue (`JamClient.addToQueue`, a
 `POST /social-connect/v2/sessions/<id>/commands/from/<device>` with an
 `add_to_queue` command, as guests may do). Removing or reordering other

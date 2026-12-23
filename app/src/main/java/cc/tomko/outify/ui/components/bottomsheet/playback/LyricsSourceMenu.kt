@@ -91,7 +91,7 @@ internal fun LyricsSourceMenu(
 @StringRes
 private fun LyricsSource.labelRes(): Int = when (this) {
     LyricsSource.TTML -> R.string.lyrics_source_syllable
-    LyricsSource.LRC -> R.string.lyrics_source_line
+    LyricsSource.LRC -> R.string.lyrics_source_word
     LyricsSource.SPOTIFY, LyricsSource.LRCLIB -> R.string.lyrics_source_line
 }
 
