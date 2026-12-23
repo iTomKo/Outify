@@ -30,6 +30,20 @@ pub struct Command {
     pub action: String,
     pub value: Option<i64>,
     pub play: Option<Play>,
+    /// The track or episode for `add_to_queue`.
+    #[serde(default)]
+    pub queue_uri: Option<String>,
+    /// Everything that plays next, in order, for `set_queue`.
+    #[serde(default)]
+    pub queue: Option<Vec<String>>,
+}
+
+/// How many upcoming tracks the app sees and may reorder.
+const QUEUE_LIMIT: usize = 100;
+
+/// Connect lists hold page markers and delimiters between the songs.
+fn is_song(uri: &str) -> bool {
+    uri.starts_with("spotify:track:") || uri.starts_with("spotify:episode:")
 }
 
 #[derive(Serialize)]
@@ -112,6 +126,7 @@ fn allowed(roster: &ConnectDevices, action: &str) -> bool {
             "skip_next" => &r.disallow_skipping_next_reasons,
             "skip_prev" => &r.disallow_skipping_prev_reasons,
             "seek_to" => &r.disallow_seeking_reasons,
+            "set_queue" => &r.disallow_set_queue_reasons,
             "volume" => {
                 if info.capabilities.disable_volume || info.capabilities.volume_steps <= 0 {
                     return false;
@@ -191,6 +206,7 @@ pub fn snapshot(
             "skip_prev",
             "seek_to",
             "volume",
+            "set_queue",
         ]
         .into_iter()
         .filter(|a| allowed(roster, a))
@@ -198,8 +214,8 @@ pub fn snapshot(
         next_tracks: p
             .next_tracks
             .iter()
-            .filter(|t| !t.uri.is_empty())
-            .take(100)
+            .filter(|t| is_song(&t.uri))
+            .take(QUEUE_LIMIT)
             .map(|t| QueueEntry {
                 uri: t.uri.clone(),
                 is_queue: t.provider == "queue",
@@ -208,8 +224,8 @@ pub fn snapshot(
         previous_tracks: p
             .prev_tracks
             .iter()
-            .filter(|t| !t.uri.is_empty())
-            .take(100)
+            .skip(p.prev_tracks.len().saturating_sub(QUEUE_LIMIT))
+            .filter(|t| is_song(&t.uri))
             .map(|t| QueueEntry {
                 uri: t.uri.clone(),
                 is_queue: t.provider == "queue",
@@ -249,7 +265,12 @@ pub fn validate(roster: &ConnectDevices, command: &Command, local: &str) -> Resu
             .as_ref()
             .ok_or_else(|| Error::invalid_argument("Missing play context"))?;
         play_payload(command)?;
-        if let Some(shuffle) = play.shuffle {
+        // The restriction is the current context's: a different context starts with its own.
+        let same_context = roster
+            .player_state
+            .as_ref()
+            .is_some_and(|p| p.context_uri == play.context_uri);
+        if let (Some(shuffle), true) = (play.shuffle, same_context) {
             let p = roster
                 .player_state
                 .as_ref()
@@ -282,6 +303,9 @@ pub fn validate(roster: &ConnectDevices, command: &Command, local: &str) -> Resu
         {
             return Err(Error::invalid_argument("Seek position outside track"));
         }
+    }
+    if command.action == "set_queue" && (t.track_key.is_empty() || t.track_key != track_key(roster)) {
+        return Err(Error::failed_precondition("Track changed before the queue edit"));
     }
     if command.action == "volume" && !command.value.is_some_and(|v| (0..=65535).contains(&v)) {
         return Err(Error::invalid_argument("Invalid volume"));
@@ -360,6 +384,87 @@ fn play_payload(command: &Command) -> Result<serde_json::Value, Error> {
     }))
 }
 
+fn queue_payload(command: &Command) -> Result<serde_json::Value, Error> {
+    let uri = command
+        .queue_uri
+        .as_ref()
+        .ok_or_else(|| Error::invalid_argument("Missing queue URI"))?;
+    let uri = catalog_uri(uri, &command.target.session.account_id, true)?;
+    Ok(serde_json::json!({
+        "endpoint": "add_to_queue",
+        "track": {"uri": uri, "metadata": {"is_queued": "true"}, "provider": "queue"},
+        "logging_params": {},
+    }))
+}
+
+/// Replaces what plays next on the target, like dragging in Spotify's own queue view.
+/// Known tracks keep their uid, provider and metadata (their place in the context); what the
+/// app does not see (beyond the limit, page markers) stays behind them.
+pub fn wire_set_queue(
+    roster: &ConnectDevices,
+    command: &Command,
+    local: &str,
+) -> Result<(http::Method, String, Vec<u8>), Error> {
+    let wanted = command
+        .queue
+        .as_ref()
+        .ok_or_else(|| Error::invalid_argument("Missing queue"))?;
+    let player = roster
+        .player_state
+        .as_ref()
+        .ok_or_else(|| Error::unavailable("Player state unavailable"))?;
+    let mut known: std::collections::HashMap<&str, std::collections::VecDeque<_>> =
+        std::collections::HashMap::new();
+    let mut rest = Vec::new();
+    let mut seen = 0;
+    for track in &player.next_tracks {
+        if is_song(&track.uri) && seen < QUEUE_LIMIT {
+            seen += 1;
+            known.entry(&track.uri).or_default().push_back(track);
+        } else {
+            rest.push(track);
+        }
+    }
+    // A song listed more often than before was added in front ("play next"), so its first
+    // occurrences are the new ones.
+    let mut added = std::collections::HashMap::<&str, usize>::new();
+    for uri in wanted {
+        *added.entry(uri).or_default() += 1;
+    }
+    for (uri, count) in added.iter_mut() {
+        *count = count.saturating_sub(known.get(uri).map_or(0, |tracks| tracks.len()));
+    }
+    let json = |t: &librespot_protocol::player::ProvidedTrack| {
+        serde_json::json!({"uri": t.uri, "uid": t.uid, "metadata": t.metadata, "provider": t.provider})
+    };
+    let mut next = Vec::with_capacity(wanted.len() + rest.len());
+    for uri in wanted {
+        let new = added.get_mut(uri.as_str()).filter(|count| **count > 0);
+        if let Some(count) = new {
+            *count -= 1;
+            let uri = catalog_uri(uri, &command.target.session.account_id, true)?;
+            next.push(serde_json::json!({"uri": uri, "metadata": {"is_queued": "true"}, "provider": "queue"}));
+        } else if let Some(track) = known.get_mut(uri.as_str()).and_then(|t| t.pop_front()) {
+            next.push(json(track));
+        }
+    }
+    next.extend(rest.into_iter().map(json));
+    let target = crate::native_request::component(&command.target.device_id);
+    let local = crate::native_request::component(local);
+    let body = serde_json::json!({"command": {
+        "endpoint": "set_queue",
+        "next_tracks": next,
+        "prev_tracks": player.prev_tracks.iter().map(json).collect::<Vec<_>>(),
+        "queue_revision": player.queue_revision,
+        "logging_params": {},
+    }});
+    Ok((
+        http::Method::POST,
+        format!("/connect-state/v1/player/command/from/{local}/to/{target}"),
+        body.to_string().into_bytes(),
+    ))
+}
+
 pub fn wire(command: &Command, local: &str) -> Result<(http::Method, String, Vec<u8>), Error> {
     let target = crate::native_request::component(&command.target.device_id);
     let local = crate::native_request::component(local);
@@ -370,10 +475,10 @@ pub fn wire(command: &Command, local: &str) -> Result<(http::Method, String, Vec
             serde_json::json!({"volume": command.value}),
         )
     } else {
-        let mut payload = if command.action == "play" {
-            play_payload(command)?
-        } else {
-            serde_json::json!({"endpoint": command.action})
+        let mut payload = match command.action.as_str() {
+            "play" => play_payload(command)?,
+            "add_to_queue" => queue_payload(command)?,
+            _ => serde_json::json!({"endpoint": command.action}),
         };
         if command.action == "seek_to" {
             payload["value"] = serde_json::json!(command.value);
@@ -450,6 +555,8 @@ mod tests {
                 action: "seek_to".into(),
                 value: Some(90000),
                 play: None,
+                queue_uri: None,
+                queue: None,
             },
         )
     }
@@ -594,6 +701,86 @@ mod tests {
             serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
             serde_json::json!({"volume":65535})
         );
+    }
+
+    #[test]
+    fn add_to_queue_wires_a_queued_track_to_the_target_device() {
+        let (_, mut command) = fixture();
+        command.action = "add_to_queue".into();
+        command.queue_uri = Some("spotify:track:4uLU6hMCjMI75M1A2tKUQC".into());
+        let (method, endpoint, body) = wire(&command, "local").unwrap();
+        assert_eq!(method, http::Method::POST);
+        assert_eq!(endpoint, "/connect-state/v1/player/command/from/local/to/speaker");
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
+            serde_json::json!({"command":{
+                "endpoint":"add_to_queue",
+                "track":{"uri":"spotify:track:4uLU6hMCjMI75M1A2tKUQC","metadata":{"is_queued":"true"},"provider":"queue"},
+                "logging_params":{}
+            }})
+        );
+        command.queue_uri = Some("spotify:playlist:4uLU6hMCjMI75M1A2tKUQC".into());
+        assert!(wire(&command, "local").is_err(), "only a track or episode can be queued");
+        command.queue_uri = None;
+        assert!(wire(&command, "local").is_err());
+    }
+
+    #[test]
+    fn set_queue_reorders_removes_and_adds_but_keeps_context_data_and_the_unseen_rest() {
+        let (mut roster, mut command) = fixture();
+        let id = |c: char| format!("spotify:track:4uLU6hMCjMI75M1A2tKUQ{c}");
+        let track = |uri: String, uid: &str, provider: &str| ProvidedTrack {
+            uri,
+            uid: uid.into(),
+            provider: provider.into(),
+            ..Default::default()
+        };
+        let (a, b, c, new) = (id('A'), id('B'), id('C'), id('D'));
+        let player = roster.player_state.as_mut().unwrap();
+        player.queue_revision = "7".into();
+        player.prev_tracks = vec![track(new.clone(), "p", "context")];
+        player.next_tracks = vec![
+            track(a.clone(), "ua", "queue"),
+            track(b.clone(), "ub", "context"),
+            track(c.clone(), "uc", "context"),
+            track("spotify:delimiter".into(), "end", "context"),
+        ];
+        command.action = "set_queue".into();
+        command.value = None;
+        assert!(validate(&roster, &command, "local").is_ok());
+        let mut send = |queue: &[&String]| {
+            command.queue = Some(queue.iter().map(|u| u.to_string()).collect());
+            let (_, endpoint, body) = wire_set_queue(&roster, &command, "local").unwrap();
+            assert_eq!(endpoint, "/connect-state/v1/player/command/from/local/to/speaker");
+            let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            // The receiver's own codec must understand it.
+            serde_json::from_value::<librespot_core::dealer::protocol::SetQueueCommand>(
+                body["command"].clone(),
+            )
+            .unwrap();
+            assert_eq!(body["command"]["queue_revision"], "7");
+            assert_eq!(body["command"]["prev_tracks"][0]["uid"], "p");
+            body["command"]["next_tracks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|t| format!("{}/{}", t["uid"].as_str().unwrap_or("new"), t["provider"].as_str().unwrap()))
+                .collect::<Vec<_>>()
+        };
+        // Moved C to the front and removed A.
+        assert_eq!(send(&[&c, &b]), ["uc/context", "ub/context", "end/context"]);
+        // Play next: a new song, and one that is coming up later anyway.
+        assert_eq!(
+            send(&[&new, &a, &b, &c]),
+            ["new/queue", "ua/queue", "ub/context", "uc/context", "end/context"]
+        );
+        assert_eq!(
+            send(&[&c, &a, &b, &c]),
+            ["new/queue", "ua/queue", "ub/context", "uc/context", "end/context"]
+        );
+        // The song changed meanwhile: the list on screen is out of date.
+        roster.player_state.as_mut().unwrap().track.as_mut().unwrap().uid = "other".into();
+        assert!(validate(&roster, &command, "local").is_err());
     }
 
     fn play_command(

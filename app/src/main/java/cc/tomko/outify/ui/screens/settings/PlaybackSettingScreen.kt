@@ -94,6 +94,9 @@ fun PlaybackSettingScreen(
         modifier = modifier
     ) {
         item {
+            SoloistSettingsSection()
+        }
+        item {
             SettingsSection(
                 title = stringResource(R.string.section_audio_settings),
                 icon = Icons.Default.Headphones
@@ -104,6 +107,10 @@ fun PlaybackSettingScreen(
                         description = stringResource(R.string.settings_bitrate_desc),
                         icon = { Icon(Icons.Default.HighQuality, contentDescription = null) },
                         options = listOf(
+                            DropdownOption(
+                                Bitrate.LOSSLESS,
+                                stringResource(R.string.bitrate_lossless)
+                            ),
                             DropdownOption(
                                 Bitrate.KBPS320,
                                 stringResource(

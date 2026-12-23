@@ -25,6 +25,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Cast
+import androidx.compose.material.icons.filled.Speaker
+import cc.tomko.outify.playback.PlaybackSource
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PhoneIphone
@@ -94,6 +96,7 @@ fun MiniPlayer(
     val isJamSession by viewModel.isJamSession.collectAsStateWithLifecycle()
     val jamMemberCount by viewModel.jamMemberCount.collectAsStateWithLifecycle()
     val isActiveDevice by viewModel.isActiveDevice().collectAsState(initial = true)
+    val playbackSource by viewModel.playbackSource.collectAsState()
     val currentTime by viewModel.positionMs.collectAsStateWithLifecycle()
     val spirc = viewModel.spirc
 
@@ -289,6 +292,7 @@ fun MiniPlayer(
                 ) {
                     MiniPlayerDeviceButton(
                         isActiveDevice = isActiveDevice,
+                        source = playbackSource,
                         isJamSession = isJamSession,
                         onClick = viewModel::openDevices,
                         memberCount = jamMemberCount,
@@ -340,6 +344,7 @@ fun MiniPlayer(
 @Composable
 internal fun MiniPlayerDeviceButton(
     isActiveDevice: Boolean,
+    source: PlaybackSource = PlaybackSource.Librespot,
     isJamSession: Boolean,
     memberCount: Number,
     onClick: () -> Unit,
@@ -369,8 +374,14 @@ internal fun MiniPlayerDeviceButton(
             },
         ) {
             Icon(
-                if (isActiveDevice) Icons.Default.PhoneIphone else Icons.Default.Cast,
-                contentDescription = stringResource(R.string.cd_devices),
+                when {
+                    source == PlaybackSource.Soloist -> Icons.Default.Speaker
+                    isActiveDevice -> Icons.Default.PhoneIphone
+                    else -> Icons.Default.Cast
+                },
+                contentDescription = stringResource(
+                    if (source == PlaybackSource.Soloist) R.string.cd_devices_soloist else R.string.cd_devices
+                ),
                 modifier = Modifier.size(20.dp),
                 tint = if (isJamSession) MaterialTheme.colorScheme.tertiary
                 else MaterialTheme.colorScheme.onSurfaceVariant,

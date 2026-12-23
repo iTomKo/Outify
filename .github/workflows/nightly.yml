@@ -200,6 +200,16 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v2
 
+      - name: Setup Rust (Soloist runtime)
+        uses: dtolnay/rust-toolchain@1.97.1
+        with:
+          targets: aarch64-linux-android,aarch64-unknown-linux-gnu
+
+      - name: Build Soloist runtime (arm64)
+        run: |
+          yes | sdkmanager "ndk;29.0.13113456" > /dev/null
+          ./buildSoloistRuntime.sh
+
       - name: Build signed release
         env:
           ANDROID_KEYSTORE_FILE: ${{ github.workspace }}/app/release.keystore

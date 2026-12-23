@@ -5,7 +5,9 @@ import androidx.lifecycle.viewModelScope
 import cc.tomko.outify.core.jam.JamClient
 import cc.tomko.outify.core.model.PlayableAudio
 import cc.tomko.outify.core.spirc.SpircWrapper
+import cc.tomko.outify.playback.PlaybackSource
 import cc.tomko.outify.playback.PlaybackStateHolder
+import cc.tomko.outify.playback.playbackSourceFlow
 import cc.tomko.outify.ui.GlobalPopupController
 import cc.tomko.outify.ui.PopupSpec
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -80,13 +82,22 @@ class MiniPlayerViewModel @Inject constructor(
                 initialValue = false
             )
 
+    /** Soloist, librespot or another device: shown on the device button. */
+    val playbackSource: StateFlow<PlaybackSource> = playbackSourceFlow(spirc.connectPlayback, playbackStateHolder)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = PlaybackSource.Idle,
+        )
+
     fun isActiveDevice(): Flow<Boolean> =
         playbackStateHolder.state
             .map { it.isActiveDevice }
 
     fun setAudio(audio: PlayableAudio?) {
         if (audio == null) {
-            spirc.playerPause()
+            // A refused pause would leave music playing without any controls.
+            if (!spirc.playerPause() && playbackStateHolder.state.value.isPlaying) return
             playbackStateHolder.dismissPlayer()
             return
         }

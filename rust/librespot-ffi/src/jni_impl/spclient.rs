@@ -535,6 +535,72 @@ pub extern "system" fn send_connect_command(
     }
 }
 
+#[unsafe(export_name = "Java_cc_tomko_outify_core_SpClient_playOnDevice")]
+pub extern "system" fn play_on_device(
+    mut env: JNIEnv,
+    _class: JClass,
+    device_id: JString,
+    raw_play: JString,
+) -> jboolean {
+    let result = (|| {
+        let device_id: String = env
+            .get_string(&device_id)
+            .map_err(librespot_core::Error::internal)?
+            .into();
+        let raw: String = env
+            .get_string(&raw_play)
+            .map_err(librespot_core::Error::internal)?
+            .into();
+        let play = serde_json::from_str(&raw).map_err(librespot_core::Error::invalid_argument)?;
+        crate::network_rt().block_on(crate::spirc::play_on_device(device_id, play))
+    })();
+    match result {
+        Ok(()) => 1,
+        Err(error) => {
+            let _ = env.throw_new(
+                "java/lang/IllegalStateException",
+                format!("Playing on device failed: {error}"),
+            );
+            0
+        }
+    }
+}
+
+#[unsafe(export_name = "Java_cc_tomko_outify_core_SpClient_addToQueueOnDevice")]
+pub extern "system" fn add_to_queue_on_device(
+    mut env: JNIEnv,
+    _class: JClass,
+    device_id: JString,
+    uri: JString,
+) -> jboolean {
+    let result = (|| {
+        let device_id: String = env
+            .get_string(&device_id)
+            .map_err(librespot_core::Error::internal)?
+            .into();
+        let uri: String = env
+            .get_string(&uri)
+            .map_err(librespot_core::Error::internal)?
+            .into();
+        crate::network_rt().block_on(crate::spirc::add_to_queue_on_device(device_id, uri))
+    })();
+    match result {
+        Ok(()) => 1,
+        Err(error) => {
+            let _ = env.throw_new(
+                "java/lang/IllegalStateException",
+                format!("Adding to the device queue failed: {error}"),
+            );
+            0
+        }
+    }
+}
+
+#[unsafe(export_name = "Java_cc_tomko_outify_core_SpClient_audioKeyRefused")]
+pub extern "system" fn audio_key_refused(_env: JNIEnv, _class: JClass) -> jboolean {
+    librespot_playback::player::audio_key_refused() as jboolean
+}
+
 #[unsafe(export_name = "Java_cc_tomko_outify_core_SpClient_addToPlaylist")]
 pub extern "system" fn add_to_playlist(
     mut env: JNIEnv,

@@ -36,6 +36,11 @@ class PlaybackDevicesViewModel @Inject constructor(
     val controlError = spircWrapper.connectPlayback.error
 
     fun setRemoteVolume(target: ConnectTarget, volume: Int) {
+        if (cc.tomko.outify.soloist.SoloistManager.isSoloistDevice(target.deviceId)) {
+            // This phone: the media volume, at once.
+            cc.tomko.outify.soloist.SoloistManager.setVolumePercent(volume * 100 / 65535)
+            return
+        }
         spircWrapper.submitRemote(ConnectCommand(target, "volume", volume.toLong()))
     }
 

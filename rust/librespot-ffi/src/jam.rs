@@ -25,6 +25,7 @@ const CURRENT: &str = "/social-connect/v2/sessions/current";
 const START: &str = "/social-connect/v2/sessions/current_or_new";
 const END: &str = "/social-connect/v3/sessions";
 const REMOVE_MEMBER: &str = "/social-connect/v3/sessions";
+const SESSIONS: &str = "/social-connect/v2/sessions";
 
 // One person in a Jam
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
@@ -232,6 +233,46 @@ pub async fn kick(session: &Session, member_id: &str) -> Result<(), Error> {
         .request(&Method::POST, &endpoint, Some(headers(session, true)), None)
         .await
         .map_err(|e| Error::new(e.kind, format!("failed to kick member {member_id}: {e}")))?;
+    Ok(())
+}
+
+/// The command that adds a track or episode to the Jam's queue (the host's player queue).
+/// Only a plain track or episode URI is accepted.
+fn queue_command(uri: &str) -> Result<serde_json::Value, Error> {
+    let id_ok = |id: &str| librespot_core::SpotifyId::from_base62(id).is_ok();
+    match uri.split(':').collect::<Vec<_>>().as_slice() {
+        ["spotify", "track" | "episode", id] if id_ok(id) => {}
+        _ => return Err(Error::invalid_argument("only a track or episode can be queued")),
+    }
+    Ok(serde_json::json!({
+        "endpoint": "add_to_queue",
+        "track": {"uri": uri, "metadata": {"is_queued": "true"}, "provider": "queue"},
+        "logging_params": {},
+    }))
+}
+
+/// Adds [uri] to the queue of the Jam this account is in. Guests may do this.
+pub async fn add_to_queue(session: &Session, uri: &str) -> Result<(), Error> {
+    let command = queue_command(uri)?;
+    let read = current_read(session)
+        .await?
+        .ok_or_else(|| Error::failed_precondition("not in a Jam"))?;
+    if !is_path_id(&read.id) {
+        return Err(Error::data_loss("the Jam has an invalid session id"));
+    }
+    let endpoint = format!(
+        "{SESSIONS}/{}/commands/from/{}",
+        read.id,
+        session.device_id()
+    );
+    let mut headers = headers(session, false);
+    headers.insert("content-type", HeaderValue::from_static("application/json"));
+    let body = command.to_string();
+    session
+        .spclient()
+        .request(&Method::POST, &endpoint, Some(headers), Some(body.as_bytes()))
+        .await
+        .map_err(|e| Error::new(e.kind, format!("cannot add to the Jam queue: {e}")))?;
     Ok(())
 }
 
@@ -876,6 +917,24 @@ mod tests {
             update_in(&serde_json::json!({"reason": "USER_JOINED"}), "me"),
             Update::Nothing
         );
+    }
+
+    #[test]
+    fn the_jam_queue_takes_only_a_track_or_an_episode() {
+        let command = queue_command("spotify:track:4uLU6hMCjMI75M1A2tKUQC").unwrap();
+        assert_eq!(
+            command,
+            serde_json::json!({
+                "endpoint": "add_to_queue",
+                "track": {"uri": "spotify:track:4uLU6hMCjMI75M1A2tKUQC",
+                          "metadata": {"is_queued": "true"}, "provider": "queue"},
+                "logging_params": {},
+            })
+        );
+        assert!(queue_command("spotify:episode:4uLU6hMCjMI75M1A2tKUQC").is_ok());
+        assert!(queue_command("spotify:playlist:4uLU6hMCjMI75M1A2tKUQC").is_err());
+        assert!(queue_command("spotify:track:../x").is_err());
+        assert!(queue_command("").is_err());
     }
 
     #[test]

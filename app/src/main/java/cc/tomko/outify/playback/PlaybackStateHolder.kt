@@ -66,6 +66,80 @@ class PlaybackStateHolder @Inject constructor() {
         _state.update { if (it.owner == PlaybackOwner.LOCAL) transform(it) else it }
     }
 
+    /**
+     * The in-app Soloist player has playback and takes commands over its local socket:
+     * driven like a remote device for state, but controlled on the phone itself.
+     */
+    val soloistControlsPlayback: Boolean
+        get() = state.value.let {
+            it.owner == PlaybackOwner.REMOTE &&
+                cc.tomko.outify.soloist.SoloistManager.drivesLocally(it.remoteTarget?.deviceId)
+        }
+
+    /** Shuffle, repeat and the like act on this phone's player (Spotify's or Soloist). */
+    val phoneControlsPlayback: Boolean get() = localPlaybackAllowed || soloistControlsPlayback
+
+    /**
+     * What a command sent straight to Soloist changed, shown at once. The Connect state
+     * catches up a moment later; until it agrees (or [SOLOIST_PENDING_MS] passed) these win,
+     * so a sample taken before Soloist acted does not flip the button back.
+     */
+    private data class SoloistPending(
+        val until: Long,
+        val playing: Boolean? = null,
+        val seekMs: Long? = null,
+        val shuffle: Boolean? = null,
+        val repeat: RepeatMode? = null,
+    )
+
+    @Volatile
+    private var soloistPending: SoloistPending? = null
+
+    /** A command went to Soloist over its local socket: reflect it now. */
+    fun applySoloistCommand(deviceId: String, action: String, value: Long? = null, repeat: RepeatMode? = null) {
+        val now = System.currentTimeMillis()
+        val until = now + SOLOIST_PENDING_MS
+        val pending = soloistPending?.takeIf { it.until > now } ?: SoloistPending(until)
+        soloistPending = when (action) {
+            "pause" -> pending.copy(until = until, playing = false)
+            "resume" -> pending.copy(until = until, playing = true)
+            "seek_to" -> pending.copy(until = until, seekMs = value)
+            "shuffle" -> pending.copy(until = until, shuffle = value == 1L)
+            "repeat" -> pending.copy(until = until, repeat = repeat)
+            // A skip starts the next song from 0 and plays; samples still showing the old song
+            // are held there until the new URI arrives (the pending then no longer matches).
+            "skip_next", "skip_prev" -> SoloistPending(until, playing = true, seekMs = 0)
+            // A new song: whatever was pending belongs to the old one.
+            "play" -> null
+            else -> pending
+        }
+        _state.update { cur ->
+            if (cur.owner != PlaybackOwner.REMOTE || cur.remoteTarget?.deviceId != deviceId) return@update cur
+            when (action) {
+                "pause" -> cur.copy(
+                    isPlaying = false,
+                    position = cur.position.copy(active = computePosition(cur), lastSync = now)
+                )
+                "resume" -> cur.copy(
+                    isPlaying = true,
+                    position = cur.position.copy(active = computePosition(cur), lastSync = now)
+                )
+                "seek_to" -> value?.let {
+                    cur.copy(position = cur.position.copy(active = it.toDuration(DurationUnit.MILLISECONDS), lastSync = now))
+                } ?: cur
+                "skip_next", "skip_prev" -> cur.copy(
+                    isPlaying = true,
+                    position = cur.position.copy(active = Duration.ZERO, lastSync = now)
+                )
+                "shuffle" -> cur.copy(shuffleEnabled = value == 1L)
+                "repeat" -> repeat?.let { cur.copy(repeatMode = it) } ?: cur
+                else -> cur
+            }
+        }
+        if (action == "seek_to" && value != null) _position.value = value.toDuration(DurationUnit.MILLISECONDS)
+        if (action == "skip_next" || action == "skip_prev") _position.value = Duration.ZERO
+    }
+
     fun connectUnavailable() {
         _state.update { PlaybackState() }
         _position.value = Duration.ZERO
@@ -112,29 +186,46 @@ class PlaybackStateHolder @Inject constructor() {
             connectUnavailable()
             return
         }
+        val pending = soloistPending?.takeIf {
+            it.until > System.currentTimeMillis() &&
+                snapshot.target.deviceId == state.value.remoteTarget?.deviceId &&
+                snapshot.uri == state.value.currentAudio?.uri
+        }
+        // Parts Spotify already agrees with are done; the rest still waits.
+        val stalePlaying = pending?.playing?.takeIf { it != snapshot.playing }
+        val staleSeek = pending?.seekMs?.takeIf { kotlin.math.abs(it - snapshot.positionMs) > SOLOIST_SEEK_SLACK_MS }
+        val staleShuffle = pending?.shuffle?.takeIf { it != snapshot.shuffle }
+        val staleRepeat = pending?.repeat?.takeIf {
+            it != RepeatMode.fromSettings(snapshot.repeatContext, snapshot.repeatTrack)
+        }
+        soloistPending = pending?.copy(playing = stalePlaying, seekMs = staleSeek, shuffle = staleShuffle, repeat = staleRepeat)
+            ?.takeIf { stalePlaying != null || staleSeek != null || staleShuffle != null || staleRepeat != null }
+        val keepPosition = stalePlaying != null || staleSeek != null
         _state.update { old ->
             val audio = old.currentAudio?.takeIf {
                 old.remoteTarget?.metadataScope() == snapshot.target.metadataScope() && it.uri == snapshot.uri
             } ?: placeholder(snapshot)
             PlaybackState(
                 owner = PlaybackOwner.REMOTE,
+                // The in-app Soloist player is this phone, even though it is driven like a remote device.
+                isActiveDevice = cc.tomko.outify.soloist.SoloistManager.isSoloistDevice(snapshot.target.deviceId),
                 remoteTarget = snapshot.target,
                 deviceName = snapshot.deviceName,
                 currentAudio = audio,
-                isPlaying = snapshot.playing,
+                isPlaying = stalePlaying ?: snapshot.playing,
                 isBuffering = snapshot.buffering,
                 state = if (snapshot.buffering) PlayState.BUFFERING else PlayState.READY,
-                position = cc.tomko.outify.playback.model.PositionInfo(
+                position = if (keepPosition) old.position else cc.tomko.outify.playback.model.PositionInfo(
                     snapshot.positionMs.toDuration(DurationUnit.MILLISECONDS),
                     snapshot.durationMs.toDuration(DurationUnit.MILLISECONDS), snapshot.sampledAtMs
                 ),
                 playbackSpeed = snapshot.speed.toFloat(),
                 volume = snapshot.volume ?: 0,
-                shuffleEnabled = snapshot.shuffle,
-                repeatMode = RepeatMode.fromSettings(snapshot.repeatContext, snapshot.repeatTrack),
+                shuffleEnabled = staleShuffle ?: snapshot.shuffle,
+                repeatMode = staleRepeat ?: RepeatMode.fromSettings(snapshot.repeatContext, snapshot.repeatTrack),
             )
         }
-        _position.value = snapshot.positionMs.toDuration(DurationUnit.MILLISECONDS)
+        if (!keepPosition) _position.value = snapshot.positionMs.toDuration(DurationUnit.MILLISECONDS)
     }
 
     private fun placeholder(snapshot: ConnectPlayback): PlayableAudio? =
@@ -323,5 +414,10 @@ class PlaybackStateHolder @Inject constructor() {
     fun updatePosition(positionMs: Long) {
         if (!localPlaybackAllowed) return
         _position.value = positionMs.toDuration(DurationUnit.MILLISECONDS)
+    }
+
+    private companion object {
+        const val SOLOIST_PENDING_MS = 2_000L
+        const val SOLOIST_SEEK_SLACK_MS = 2_000L
     }
 }

@@ -3,6 +3,7 @@ package cc.tomko.outify.core.spirc
 import android.content.Context
 import android.media.AudioManager
 import cc.tomko.outify.playback.PlaybackStateHolder
+import cc.tomko.outify.soloist.SoloistManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -51,6 +52,12 @@ class VolumeController @Inject constructor(
     }
 
     fun onAndroidVolumeChanged() {
+        // Soloist plays on the media stream itself: the key already changed what is heard,
+        // SoloistManager only tells Spotify (locally, no round trip through Connect).
+        if (SoloistManager.isSoloistDevice(playbackStateHolder.state.value.remoteTarget?.deviceId)) {
+            SoloistManager.onSystemVolumeChanged()
+            return
+        }
         val current = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
         val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
         val spotifyVolume =

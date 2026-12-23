@@ -97,6 +97,11 @@ class JamClient internal constructor(
         request { callback -> backend.kick(id, callback) }
     }
 
+    /** Adds a track or episode to the Jam's queue (the host's player queue); guests may do this. */
+    suspend fun addToQueue(uri: String) {
+        request { callback -> backend.addToQueue(uri, callback) }
+    }
+
     /** Reads an invitation without joining it; null on failure, with details in [lastError]. */
     suspend fun info(token: String): Jam? =
         requestOrNull("Spotify returned no Jam invitation information") { callback ->

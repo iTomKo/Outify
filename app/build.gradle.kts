@@ -125,6 +125,10 @@ extensions.configure<ApplicationExtension>("android") {
         targetCompatibility = JavaVersion.VERSION_17
     }
     packaging {
+        // The Soloist runtime (libsq*.so) must be extracted to the native library dir to be executable.
+        jniLibs {
+            useLegacyPackaging = true
+        }
         resources {
             excludes += setOf(
                 "META-INF/DEPENDENCIES",
@@ -188,6 +192,7 @@ dependencies {
     // Coil images
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     implementation(libs.zxing.core)
 

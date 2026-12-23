@@ -11,12 +11,17 @@ import cc.tomko.outify.core.spirc.SpircController
 import cc.tomko.outify.core.spirc.SpircState
 import cc.tomko.outify.core.spirc.SpircWrapper
 import cc.tomko.outify.data.repository.SettingsRepository
+import cc.tomko.outify.playback.PlaybackSource
 import cc.tomko.outify.playback.PlaybackStateHolder
+import cc.tomko.outify.playback.playbackSourceFlow
+import cc.tomko.outify.soloist.SoloistDownload
+import cc.tomko.outify.soloist.SoloistManager
 import cc.tomko.outify.utils.ExceptionCollector
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -114,6 +119,16 @@ class DebugViewModel @Inject constructor(
             }
         }
     }
+    //endregion
+
+    //region Soloist
+    val soloist: StateFlow<SoloistManager.State> = SoloistManager.state
+
+    /** Whether the sound comes from Soloist, librespot or another Connect device. */
+    val playbackSource: Flow<PlaybackSource> =
+        playbackSourceFlow(spircWrapper.connectPlayback, playbackStateHolder)
+
+    fun soloistBinary(): String? = SoloistDownload.installedSummary(context)
     //endregion
 
     //region Playback

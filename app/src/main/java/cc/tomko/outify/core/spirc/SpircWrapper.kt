@@ -1,5 +1,6 @@
 package cc.tomko.outify.core.spirc
 
+import cc.tomko.outify.playback.model.RepeatMode
 import android.content.Context
 import android.content.Intent
 import android.util.Log
@@ -9,6 +10,7 @@ import androidx.media3.common.util.UnstableApi
 import cc.tomko.outify.core.RadioResult
 import cc.tomko.outify.core.SpClient
 import cc.tomko.outify.core.connect.ConnectCommand
+import cc.tomko.outify.core.jam.JamClient
 import cc.tomko.outify.core.connect.ConnectPlay
 import cc.tomko.outify.core.connect.ConnectPlaybackMonitor
 import cc.tomko.outify.core.connect.PlaybackRoute
@@ -20,6 +22,7 @@ import cc.tomko.outify.data.repository.SavedQueueRepository
 import cc.tomko.outify.data.repository.SettingsRepository
 import cc.tomko.outify.playback.PlaybackStateHolder
 import cc.tomko.outify.services.PlaybackService
+import cc.tomko.outify.soloist.SoloistManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -32,6 +35,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -58,6 +63,7 @@ class SpircWrapper @Inject constructor(
     private val savedQueueRepository: SavedQueueRepository,
     private val json: Json,
     val connectPlayback: ConnectPlaybackMonitor,
+    private val jam: JamClient,
 ) : ISpircWrapper {
     val scope = CoroutineScope(
         Dispatchers.Main.immediate + SupervisorJob()
@@ -112,15 +118,129 @@ class SpircWrapper @Inject constructor(
         }
     }
 
+    /**
+     * Replaces what plays after [playingTrackUri] on the device that has playback (Soloist or
+     * another one). null: this phone's librespot has it, or nobody.
+     */
+    private fun replaceRemoteQueue(uris: List<String>, playingTrackUri: String?): Boolean? {
+        val current = connectPlayback.snapshot.value?.takeIf { it.isRemote } ?: return null
+        if (playingTrackUri != current.uri) return false // edited for a song that is over
+        val command = connectPlayback.capture("set_queue") ?: return false
+        return connectPlayback.submit(command.copy(queue = uris))
+    }
+
+    /** The in-app Soloist player's device id while it has playback and its local socket is up. */
+    private fun soloistDevice(): String? =
+        connectPlayback.snapshot.value?.target?.deviceId?.takeIf { SoloistManager.drivesLocally(it) }
+
     fun captureRemoteVolume(volume: Int): ConnectCommand? =
         connectPlayback.capture("volume", volume.toLong())
 
     fun submitRemote(command: ConnectCommand): Boolean = connectPlayback.submit(command)
 
+    /**
+     * Starts [play] on the in-app Soloist player when it is ready and no other
+     * device is playing. null: not applicable, take the normal route.
+     */
+    private fun loadOnSoloist(play: ConnectPlay): Boolean? {
+        if (!SoloistManager.isEnabled()) return null
+        // A remote device is active (another one, or Soloist itself): the remote route drives it.
+        if (connectPlayback.snapshot.value?.isRemote == true) return null
+        SoloistManager.ensureService()
+        val body = json.encodeToString(play)
+        scope.launch(Dispatchers.IO) {
+            val result = playOnSoloist(
+                state = SoloistManager.state,
+                remoteDeviceId = { connectPlayback.snapshot.value?.takeIf { it.isRemote }?.target?.deviceId },
+                playOnDevice = { spClient.playOnDevice(it, body) },
+            )
+            val failure = when (result) {
+                SoloistPlayResult.NotReady -> context.getString(cc.tomko.outify.R.string.soloist_not_ready)
+                is SoloistPlayResult.Failed -> result.error ?: "?"
+                else -> return@launch
+            }
+            Log.w(TAG, "play on Soloist: $result")
+            withContext(Dispatchers.Main) {
+                android.widget.Toast.makeText(
+                    context,
+                    context.getString(cc.tomko.outify.R.string.soloist_play_failed, failure),
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+        return true
+    }
+
+    /**
+     * In a Jam the queue is the host's player queue and tracks go in through the Jam.
+     * null: not in a Jam. Guests may add; removing or reordering is not supported.
+     */
+    private fun queueInJam(uris: List<String>): Boolean? {
+        if (jam.state.value == null) return null
+        if (uris.isEmpty()) return false
+        scope.launch(Dispatchers.IO) {
+            try {
+                uris.forEach { jam.addToQueue(it) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w(TAG, "add to the Jam queue failed: ${error.message}")
+                withContext(Dispatchers.Main) {
+                    android.widget.Toast.makeText(
+                        context,
+                        context.getString(cc.tomko.outify.R.string.jam_queue_failed, error.message ?: "?"),
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+        return true
+    }
+
+    /**
+     * Appends [uris] to Soloist's own queue, in the background. null: Soloist is off, take the
+     * normal route. false: it is on but cannot take commands right now.
+     */
+    private fun queueOnSoloist(uris: List<String>): Boolean? {
+        if (!SoloistManager.isEnabled()) return null
+        val deviceId = SoloistManager.state.value.takeIf { it.ready }?.deviceId
+        if (deviceId == null || uris.isEmpty()) return false
+        scope.launch(Dispatchers.IO) {
+            if (!addAllToQueue(deviceId, uris, spClient::addToQueueOnDevice)) {
+                withContext(Dispatchers.Main) {
+                    android.widget.Toast.makeText(
+                        context,
+                        context.getString(
+                            cc.tomko.outify.R.string.soloist_play_failed,
+                            "could not add to the queue"
+                        ),
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+        return true
+    }
+
+    /** Tells the user when Spotify refused librespot the audio key (librespot #1649). */
+    private fun watchAudioKey() {
+        scope.launch(Dispatchers.IO) {
+            delay(8_000)
+            if (runCatching { spClient.audioKeyRefused() }.getOrDefault(false)) {
+                withContext(Dispatchers.Main) {
+                    android.widget.Toast.makeText(
+                        context,
+                        cc.tomko.outify.R.string.toast_audio_key_refused,
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+    }
+
     /** Reflects a lifecycle state published by [SpircController]. */
     fun onStateChanged(state: SpircState) {
         _isUsable.value = state.isUsable
-        if (!state.isUsable) connectPlayback.clear()
     }
 
     @Synchronized
@@ -236,12 +356,14 @@ class SpircWrapper @Inject constructor(
     @Synchronized
     override fun load(context: OutifyUri?, playingTrackUri: OutifyUri?): Boolean {
         if (!requireReady("load")) return false
+        val play = ConnectPlay(
+            context?.toUriString() ?: OutifyUri.Liked.toUriString(),
+            playingTrackUri?.toUriString()
+        )
+        loadOnSoloist(play)?.let { return it }
         return dispatchPlaybackLoad(
             connectPlayback.snapshot.value,
-            ConnectPlay(
-                context?.toUriString() ?: OutifyUri.Liked.toUriString(),
-                playingTrackUri?.toUriString()
-            ),
+            play,
             connectPlayback::submit
         ) {
             playByUser()
@@ -260,12 +382,18 @@ class SpircWrapper @Inject constructor(
             makeThisDeviceActive()
             startForegroundPlaybackService()
             Spirc.load(context?.toUriString(), playingTrackUri?.toUriString())
+                .also { watchAudioKey() }
         }
     }
 
+    /** Replaces what plays after [playingTrackUri]. false: refused, the queue is as it was. */
     override fun setQueue(uris: Array<String>, playingTrackUri: String?): Boolean {
+        // The Jam's queue is shared: tracks can be added, not removed or reordered.
+        if (jam.state.value != null) return false
         if (!requireReady("setQueue")) return false
-        // Remote queue editing is not implemented; it must not steal playback.
+        replaceRemoteQueue(uris.toList(), playingTrackUri)?.let { return it }
+        // Hidden librespot must not be edited or activated while Soloist is the player.
+        if (SoloistManager.isEnabled()) return false
         if (connectPlayback.snapshot.value?.let { it.isLocal || it.target.deviceId.isBlank() } != true) return false
 
         makeThisDeviceActive()
@@ -273,8 +401,27 @@ class SpircWrapper @Inject constructor(
         return Spirc.setQueue(uris, playingTrackUri)
     }
 
+    /** Plays [uris] from [index] on; the tracks after it become the queue. */
+    suspend fun playList(uris: List<String>, index: Int): Boolean {
+        queueInJam(uris)?.let { return it }
+        if (!SoloistManager.isEnabled() && connectPlayback.snapshot.value?.isRemote != true) {
+            return setQueue(uris.toTypedArray())
+        }
+        val first = uris.getOrNull(index) ?: return false
+        if (!load(OutifyUri.fromUriString(first), null)) return false
+        val rest = uris.drop(index + 1)
+        if (rest.isEmpty()) return true
+        // The queue can only follow a song that is already playing.
+        withTimeoutOrNull(20_000) {
+            connectPlayback.snapshot.first { it?.isRemote == true && it.uri == first && it.playing }
+        } ?: return false
+        return connectPlayback.replaceQueue(first, rest)
+    }
+
     @Synchronized
     override fun localLoad(uri: String): Boolean {
+        // A local file cannot be played by Soloist, and activating hidden librespot would steal playback.
+        if (SoloistManager.isEnabled()) return false
         if (!requireReady("localLoad")) return false
         if (connectPlayback.snapshot.value?.let { it.isLocal || it.target.deviceId.isBlank() } != true) return false
         playByUser()
@@ -293,6 +440,12 @@ class SpircWrapper @Inject constructor(
      * @return <code>true</code> if success
      */
     override fun shuffle(enabled: Boolean): Boolean {
+        soloistDevice()?.let { device ->
+            scope.launch { settingsRepository.setShuffle(enabled) }
+            return SoloistManager.setShuffle(enabled).also {
+                if (it) playbackStateHolder.applySoloistCommand(device, "shuffle", if (enabled) 1L else 0L)
+            }
+        }
         if (!playbackStateHolder.localPlaybackAllowed) return false
         scope.launch {
             savedQueueRepository.setActiveQueueId(null)
@@ -310,6 +463,14 @@ class SpircWrapper @Inject constructor(
      * @return <code>true</code> if success
      */
     override fun repeat(repeat: Boolean, repeatTrack: Boolean): Boolean {
+        soloistDevice()?.let { device ->
+            scope.launch { settingsRepository.setRepeatMode(repeat, repeatTrack) }
+            return SoloistManager.setRepeat(repeat, repeatTrack).also {
+                if (it) playbackStateHolder.applySoloistCommand(
+                    device, "repeat", repeat = RepeatMode.fromSettings(repeat, repeatTrack)
+                )
+            }
+        }
         if (!playbackStateHolder.localPlaybackAllowed) return false
         scope.launch {
             settingsRepository.setRepeatMode(repeat, repeatTrack)
@@ -325,9 +486,11 @@ class SpircWrapper @Inject constructor(
     @Synchronized
     override fun shuffleLoad(uri: String?): Boolean {
         if (!requireReady("shuffleLoad")) return false
+        val play = ConnectPlay(uri ?: OutifyUri.Liked.toUriString(), shuffle = true)
+        loadOnSoloist(play)?.let { return it }
         return dispatchPlaybackLoad(
             connectPlayback.snapshot.value,
-            ConnectPlay(uri ?: OutifyUri.Liked.toUriString(), shuffle = true),
+            play,
             connectPlayback::submit
         ) {
             playByUser()
@@ -343,7 +506,7 @@ class SpircWrapper @Inject constructor(
 
             makeThisDeviceActive()
             startForegroundPlaybackService()
-            Spirc.shuffleLoad(uri)
+            Spirc.shuffleLoad(uri).also { watchAudioKey() }
         }
     }
 
@@ -353,6 +516,9 @@ class SpircWrapper @Inject constructor(
      * @return `true` if loaded successfully
      */
     override fun addToQueue(spotifyUri: String?): Boolean {
+        queueInJam(listOfNotNull(spotifyUri))?.let { return it }
+        soloistDevice()?.let { return spotifyUri != null && SoloistManager.addToQueue(spotifyUri) }
+        if (SoloistManager.isEnabled()) return spotifyUri != null && queueOnSoloist(listOf(spotifyUri)) == true
         if (!playbackStateHolder.localPlaybackAllowed) return false
         if (!requireReady("addToQueue")) return false
 
@@ -509,7 +675,7 @@ class SpircWrapper @Inject constructor(
      */
     override suspend fun previousTracks(): List<QueueTrackDto> = withContext(Dispatchers.IO) {
         connectPlayback.snapshot.value?.takeIf { it.isRemote }?.let { return@withContext it.previousTracks }
-        val previousTracksJson = Spirc.nextTracks()
+        val previousTracksJson = Spirc.previousTracks()
         if (previousTracksJson.isEmpty() || previousTracksJson == "[]") return@withContext emptyList()
 
         try {
@@ -542,6 +708,13 @@ class SpircWrapper @Inject constructor(
      * @return `true` if successful
      */
     override suspend fun playNext(trackUri: String): Boolean {
+        // Connect cannot insert at the front of a Jam's queue, so it goes after what is queued already.
+        queueInJam(listOf(trackUri))?.let { return it }
+        connectPlayback.snapshot.value?.takeIf { it.isRemote }?.let { current ->
+            if (replaceRemoteQueue(listOf(trackUri) + current.nextTracks.map { it.uri }, current.uri) == true) return true
+        }
+        // Soloist without playback or with a locked queue: after what is queued already.
+        queueOnSoloist(listOf(trackUri))?.let { return it }
         return try {
             withContext(Dispatchers.IO) {
                 val nextTracks: List<QueueTrackDto> = nextTracks()

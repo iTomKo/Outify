@@ -64,8 +64,7 @@ class MultiQueueViewModel @Inject constructor(
     /**
      * Restore a saved queue into spirc.
      *
-     * Loads the track at [SavedQueue.currentIndex] as the playing track,
-     * then enqueues every track after it via addToQueue.
+     * Plays the track at [SavedQueue.currentIndex] with every track after it as the queue.
      *
      * Tracks before currentIndex are not restorable — librespot-rust's
      * previous-list is internal state that cannot be injected from outside.
@@ -76,7 +75,7 @@ class MultiQueueViewModel @Inject constructor(
             val uris = queue.trackUris
             if (uris.isEmpty()) return@launch
 
-            spirc.setQueue(uris.toTypedArray())
+            if (!spirc.playList(uris, queue.currentIndex)) return@launch
 
             delay(300L)
             repository.setActiveQueueId(id)

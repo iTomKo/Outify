@@ -211,6 +211,14 @@ pub fn set_auto_transfer(enabled: bool) {
     }
 }
 
+/// Whether this Connect device is hidden from device pickers, e.g. while the
+/// in-app Soloist player is the phone's player. Read when a runtime is built.
+static HIDDEN: AtomicBool = AtomicBool::new(false);
+
+pub fn set_hidden(hidden: bool) {
+    HIDDEN.store(hidden, Ordering::Relaxed);
+}
+
 pub fn set_transfer_preferences(auto: bool, smart: bool) {
     let flags = (if auto { AUTO_TRANSFER } else { 0 }) | (if smart { SMART_TRANSFER } else { 0 });
     TRANSFER_PREFERENCES.store(flags, Ordering::Relaxed);
@@ -264,6 +272,7 @@ impl SpircRuntime {
 
         let connect_config = ConnectConfig {
             name: device_name,
+            hidden: HIDDEN.load(Ordering::Relaxed),
             ..Default::default()
         };
 
@@ -620,7 +629,68 @@ pub async fn remote_command(command: crate::remote_playback::Command) -> Result<
         crate::remote_playback::validate(&spirc.current_connect_devices()?, &command, spirc.session().device_id())
     };
     guard()?;
-    let (method, endpoint, body) = crate::remote_playback::wire(&command, spirc.session().device_id())?;
+    let (method, endpoint, body) = if command.action == "set_queue" {
+        crate::remote_playback::wire_set_queue(&spirc.current_connect_devices()?, &command, spirc.session().device_id())?
+    } else {
+        crate::remote_playback::wire(&command, spirc.session().device_id())?
+    };
+    crate::native_request::request_guarded(spirc.session(), &identity, method, &endpoint,
+        "application/json", &body, true, guard).await?;
+    Ok(())
+}
+
+/// Starts a context directly on another Connect device (e.g. the Soloist player
+/// running inside the app), whether or not that device is active yet.
+pub async fn play_on_device(
+    device_id: String,
+    play: crate::remote_playback::Play,
+) -> Result<(), librespot_core::Error> {
+    device_command(device_id, "play", Some(play), None).await
+}
+
+/// Appends a track or episode to the queue of another Connect device (the Soloist
+/// player), which must be the one playing.
+pub async fn add_to_queue_on_device(
+    device_id: String,
+    uri: String,
+) -> Result<(), librespot_core::Error> {
+    device_command(device_id, "add_to_queue", None, Some(uri)).await
+}
+
+async fn device_command(
+    device_id: String,
+    action: &str,
+    play: Option<crate::remote_playback::Play>,
+    queue_uri: Option<String>,
+) -> Result<(), librespot_core::Error> {
+    let (spirc, generation, identity) = device_runtime(None)?;
+    let local = spirc.session().device_id().to_owned();
+    if device_id.is_empty() || device_id == local {
+        return Err(librespot_core::Error::invalid_argument("Invalid target device"));
+    }
+    let command = crate::remote_playback::Command {
+        target: crate::remote_playback::Target {
+            session: identity.clone(),
+            runtime: generation,
+            connection: 0,
+            ownership: 0,
+            device_id,
+            track_key: String::new(),
+        },
+        action: action.to_owned(),
+        value: None,
+        play,
+        queue_uri,
+        queue: None,
+    };
+    let (method, endpoint, body) = crate::remote_playback::wire(&command, &local)?;
+    let guard = || {
+        if !is_current_runtime(&spirc, generation)
+            || SpircState::from_u8(STATE.load(Ordering::Acquire)) != SpircState::Ready {
+            return Err(librespot_core::Error::unavailable("Connect runtime was replaced"));
+        }
+        Ok(())
+    };
     crate::native_request::request_guarded(spirc.session(), &identity, method, &endpoint,
         "application/json", &body, true, guard).await?;
     Ok(())
