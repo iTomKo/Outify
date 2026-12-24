@@ -15,6 +15,7 @@ tokio = { version = "1.49.0", features = ["rt-multi-thread"] }
 oauth2 = "5.0.0"
 
 librespot-core = { path = "../deps/librespot/core", default-features = false, features = ["rustls-tls-webpki-roots"] }
+librespot-audio = { path = "../deps/librespot/audio", default-features = false }
 librespot-protocol = { path = "../deps/librespot/protocol", default-features = false }
 librespot-metadata = { path = "../deps/librespot/metadata", default-features = false , features = ["rustls-tls-webpki-roots"]}
 librespot-oauth = { path = "../deps/librespot/oauth", default-features = false, features = ["rustls-tls-webpki-roots"] }

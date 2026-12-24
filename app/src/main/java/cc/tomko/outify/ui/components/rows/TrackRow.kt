@@ -15,8 +15,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Explicit
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -37,6 +41,7 @@ import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import cc.tomko.outify.R
 import cc.tomko.outify.core.model.Artist
 import cc.tomko.outify.data.setting.LocalUiSettings
+import cc.tomko.outify.playback.OfflineDownloadState
 import cc.tomko.outify.ui.components.AudioBarsIndicator
 import cc.tomko.outify.ui.components.SmartImage
 import cc.tomko.outify.utils.SharedElementKey
@@ -70,6 +75,8 @@ fun TrackRow(
     onArtworkClick: (() -> Unit)? = null,
     onTitleClick: (() -> Unit)? = null,
     onArtistClick: ((Artist) -> Unit)? = null,
+    offlineState: OfflineDownloadState? = null,
+    onOfflineToggle: (() -> Unit)? = null,
 
     contentDescription: String? = null,
 
@@ -108,6 +115,7 @@ fun TrackRow(
             contentDescription?.let { this.contentDescription = it }
         },
     ) {
+        Column {
         Row(
             modifier = modifier
                 .padding(
@@ -258,8 +266,35 @@ fun TrackRow(
                     )
                 }
 
+                if (onOfflineToggle != null) {
+                    IconButton(onClick = onOfflineToggle, enabled = offlineState?.downloading != true) {
+                        if (offlineState?.downloading == true) {
+                            androidx.compose.material3.CircularProgressIndicator(
+                                progress = { offlineState.progress },
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            Icon(
+                                imageVector = if (offlineState?.downloaded == true) Icons.Default.DownloadDone else Icons.Default.Download,
+                                contentDescription = stringResource(
+                                    if (offlineState?.downloaded == true) R.string.offline_remove_download
+                                    else R.string.offline_download_track
+                                ),
+                            )
+                        }
+                    }
+                }
+
                 trailingContent?.invoke()
             }
+        }
+        if (offlineState?.downloading == true) {
+            LinearProgressIndicator(
+                progress = { offlineState.progress },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+            )
+        }
         }
     }
 }

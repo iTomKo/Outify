@@ -182,6 +182,10 @@
     <string name="notif_oauth_channel">Authentication</string>
     <string name="notif_oauth_channel_desc">Keeps authentication running</string>
     <string name="notif_oauth_complete">Please complete authentication in the browser</string>
+    <string name="notif_playback_alerts_channel">Playback alerts</string>
+    <string name="notif_playback_alerts_channel_desc">Explains when playback cannot continue</string>
+    <string name="playback_limited_title">Playback paused</string>
+    <string name="playback_limited_message">Spotify is limiting playback for now.</string>
     <string name="media_playback_channel">Media Playback</string>
     <string name="media_playback_channel_desc">Media playback controls</string>
     <string name="sync_liked_tracks">Sync liked tracks</string>
@@ -414,6 +418,12 @@
     <string name="settings_bitrate">Bitrate (Quality)</string>
     <string name="settings_normalize">Normalize audio</string>
     <string name="settings_gapless">Gapless playback</string>
+    <string name="settings_prefer_offline">Prefer downloaded audio</string>
+    <string name="settings_prefer_offline_desc">Play the highest-quality downloaded version when available; otherwise stream normally</string>
+    <string name="offline_download_track">Download track</string>
+    <string name="offline_remove_download">Remove downloaded track</string>
+    <string name="offline_download_progress">Downloading %1$d%%</string>
+    <string name="offline_download_metadata_note">Track details are saved with the download</string>
     <string name="settings_crossfade">Crossfade</string>
     <string name="settings_fast_forward_desc">Fast forward duration</string>
     <string name="settings_ff_seconds">%1$d seconds</string>

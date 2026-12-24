@@ -12,6 +12,8 @@ import cc.tomko.outify.core.spirc.SpircController
 import cc.tomko.outify.data.database.AppDatabase
 import cc.tomko.outify.data.repository.SettingsRepository
 import cc.tomko.outify.data.repository.UserProfileCache
+import cc.tomko.outify.playback.AppVisibility
+import cc.tomko.outify.playback.OfflineAudioKeyStore
 import cc.tomko.outify.utils.ExceptionCollector
 import coil3.ImageLoader
 import coil3.PlatformContext
@@ -70,6 +72,9 @@ class OutifyApplication : Application(), SingletonImageLoader.Factory {
     @Inject
     lateinit var exceptionCollector: ExceptionCollector
 
+    @Inject
+    lateinit var offlineAudioKeyStore: OfflineAudioKeyStore
+
     // context.imageLoader must resolve to the Hilt loader so there is one memory and disk cache.
     // An entry point works even if Coil asks before field injection has run.
     override fun newImageLoader(context: PlatformContext): ImageLoader =
@@ -78,6 +83,8 @@ class OutifyApplication : Application(), SingletonImageLoader.Factory {
     @UnstableApi
     override fun onCreate() {
         super.onCreate()
+
+        AppVisibility.register(this)
 
         // Android <= 12: prevent Rust temp_dir() from using /data/local/tmp.
         Os.setenv("TMPDIR", cacheDir.absolutePath, true)
@@ -99,6 +106,7 @@ class OutifyApplication : Application(), SingletonImageLoader.Factory {
 
         appScope.launch {
             LibrespotFfi.libInit(applicationContext)
+            offlineAudioKeyStore.loadIntoNative()
             spircController.start()
             userProfileCache.start(appScope)
         }

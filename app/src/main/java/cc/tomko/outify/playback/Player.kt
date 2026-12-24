@@ -55,6 +55,7 @@ class Player @Inject constructor(
     val json: Json,
     val imageLoader: ImageLoader,
     private val settingsRepository: SettingsRepository,
+    private val playbackAlertManager: PlaybackAlertManager,
 ) : SimpleBasePlayer(application.mainLooper) {
 
     private val scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
@@ -189,6 +190,10 @@ class Player @Inject constructor(
                         settingsRepository.setRepeatMode(context, track)
                     }
                 }
+
+                override fun onAudioKeyRefused() {
+                    playbackAlertManager.onAudioKeyRefused()
+                }
             }, stateHolder
         )
 
@@ -226,6 +231,11 @@ class Player @Inject constructor(
 
     init {
         audioFocusManager.setAudioAttributes(PlaybackService.AUDIO_ATTRIBUTES)
+        scope.launch {
+            settingsRepository.preferOfflinePlayback.collect { enabled ->
+                engine.setPreferOfflinePlayback(enabled)
+            }
+        }
         scope.launch {
             stateHolder.playbackIntent.state.collect { intent ->
                 if (!stateHolder.localPlaybackAllowed) {

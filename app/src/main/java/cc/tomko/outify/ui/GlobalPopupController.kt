@@ -127,6 +127,8 @@ sealed class PopupSpec(
         override val id: String = UUID.randomUUID().toString(),
     ) : PopupSpec(id)
 
+    data object PlaybackLimited : PopupSpec()
+
     data object NotificationPermission : PopupSpec()
 
     data object BatteryOptimization : PopupSpec()

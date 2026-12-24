@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeDown
 import androidx.compose.material.icons.filled.Cast
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Group
@@ -128,6 +129,16 @@ fun PlaybackSettingScreen(
                         ),
                         selectedValue = settings.bitrate,
                         onValueChange = { viewModel.setBitrate(it) }
+                    )
+                }
+
+                entry {
+                    SwitchPreferenceEntry(
+                        title = { Text(stringResource(R.string.settings_prefer_offline)) },
+                        description = stringResource(R.string.settings_prefer_offline_desc),
+                        icon = { Icon(Icons.Default.Download, contentDescription = null) },
+                        onCheckedChange = { viewModel.setPreferOfflinePlayback(it) },
+                        isChecked = settings.preferOfflinePlayback
                     )
                 }
 

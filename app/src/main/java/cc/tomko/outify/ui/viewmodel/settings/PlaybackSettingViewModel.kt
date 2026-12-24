@@ -69,6 +69,12 @@ class PlaybackSettingViewModel @Inject constructor(
         }
     }
 
+    fun setPreferOfflinePlayback(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setPreferOfflinePlayback(enabled)
+        }
+    }
+
     fun setCrossfade(crossfadeMillis: Int) {
         viewModelScope.launch {
             _needsRestart.value = true

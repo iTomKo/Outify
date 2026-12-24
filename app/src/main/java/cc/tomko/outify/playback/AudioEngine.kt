@@ -422,6 +422,8 @@ class AudioEngine(
      */
     external fun registerPlayerEventListener(callback: PlayerEventCallback);
 
+    external fun setPreferOfflinePlayback(enabled: Boolean)
+
     /**
      * Unregisters the PCM callback, freeing its JNI GlobalRef
      */

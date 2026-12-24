@@ -12,4 +12,9 @@ interface PlayerEventCallback {
     fun onPlayingStatus(playing: Boolean)
     fun onShuffleChanged(shuffle: Boolean)
     fun onRepeatChanged(context: Boolean, track: Boolean)
+
+    /**
+     * Spotify refused the audio key of the track being loaded, so playback cannot continue.
+     */
+    fun onAudioKeyRefused()
 }

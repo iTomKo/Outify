@@ -7,7 +7,10 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -302,6 +305,19 @@ fun GlobalPopupHost(
                         }
                     },
                     sheetState = joinSheetState,
+                )
+            }
+
+            is PopupSpec.PlaybackLimited -> {
+                AlertDialog(
+                    onDismissRequest = { GlobalPopupController.dismiss(popup.id) },
+                    title = { Text(stringResource(R.string.playback_limited_title)) },
+                    text = { Text(stringResource(R.string.playback_limited_message)) },
+                    confirmButton = {
+                        TextButton(onClick = { GlobalPopupController.dismiss(popup.id) }) {
+                            Text(stringResource(android.R.string.ok))
+                        }
+                    },
                 )
             }
 

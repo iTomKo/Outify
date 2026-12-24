@@ -8,8 +8,8 @@ use crate::session::with_session;
 
 use super::jni_bridge::{BridgeArg, dispatch};
 use crate::jni_impl::playback::{
-    METHOD_PLAYING_STATUS, METHOD_POSITION_UPDATE, METHOD_REPEAT_CHANGED, METHOD_SHUFFLE_CHANGED,
-    METHOD_TRACK_CHANGE, player_cb,
+    METHOD_AUDIO_KEY_REFUSED, METHOD_PLAYING_STATUS, METHOD_POSITION_UPDATE, METHOD_REPEAT_CHANGED,
+    METHOD_SHUFFLE_CHANGED, METHOD_TRACK_CHANGE, player_cb,
 };
 
 static TRACK_JSON_CACHE: OnceCell<Mutex<Option<(String, String)>>> = OnceCell::new();
@@ -28,15 +28,22 @@ fn cached_track_json(uri: &str) -> Option<String> {
         .map(|(_, json)| json.clone())
 }
 
-async fn render_track_json(session: &librespot_core::Session, audio_id: &SpotifyUri) -> Option<String> {
+async fn render_track_json(
+    session: &librespot_core::Session,
+    audio_id: &SpotifyUri,
+) -> Option<String> {
     match audio_id {
         SpotifyUri::Track { .. } => {
-            let metadata = librespot_metadata::Track::get(session, audio_id).await.ok()?;
+            let metadata = librespot_metadata::Track::get(session, audio_id)
+                .await
+                .ok()?;
             let track = crate::metadata::track::TrackJson::from(&metadata);
             serde_json::to_string(&track).ok()
         }
         SpotifyUri::Episode { .. } => {
-            let metadata = librespot_metadata::Episode::get(session, audio_id).await.ok()?;
+            let metadata = librespot_metadata::Episode::get(session, audio_id)
+                .await
+                .ok()?;
             let episode = crate::metadata::podcast::EpisodeJson::from(&metadata);
             serde_json::to_string(&episode).ok()
         }
@@ -153,6 +160,13 @@ pub fn on_player_status(playing: bool) {
 pub fn on_shuffle_changed(shuffle: bool) {
     if let Some(cb) = player_cb() {
         dispatch(cb, METHOD_SHUFFLE_CHANGED, vec![BridgeArg::Bool(shuffle)]);
+    }
+}
+
+/// Spotify refused the audio key of the track being loaded, so playback cannot continue.
+pub fn on_audio_key_refused() {
+    if let Some(cb) = player_cb() {
+        dispatch(cb, METHOD_AUDIO_KEY_REFUSED, vec![]);
     }
 }
 

@@ -29,6 +29,7 @@ mod playlist_api;
 mod pathfinder;
 mod home;
 mod podcast_api;
+mod offline;
 
 use std::path::PathBuf;
 
@@ -51,7 +52,6 @@ static NETWORK_RUNTIME: OnceCell<Runtime> = OnceCell::new();
 static JVM: OnceCell<JavaVM> = OnceCell::new();
 
 static FILES_DIR: OnceCell<PathBuf> = OnceCell::new();
-static CACHE_DIR: OnceCell<PathBuf> = OnceCell::new();
 
 pub(crate) fn network_rt() -> &'static Runtime {
     NETWORK_RUNTIME.get().expect("NETWORK_RUNTIME not initialized")
@@ -105,13 +105,18 @@ pub extern "system" fn Java_cc_tomko_outify_LibrespotFfi_libInit(
     }));
 
     let files_dir = crate::jni_utils::folders::get_android_dir(&mut env, &context, "getFilesDir");
-    let cache_dir = crate::jni_utils::folders::get_android_dir(&mut env, &context, "getCacheDir");
-
     if FILES_DIR.set(files_dir).is_err() {
         error!("files dir already set");
     }
-    if CACHE_DIR.set(cache_dir).is_err() {
-        error!("cache dir already set");
+
+    if let Some(files_dir) = FILES_DIR.get() {
+        let offline_audio = files_dir.join("offline").join("audio");
+        if let Err(error) = std::fs::create_dir_all(&offline_audio) {
+            error!("cannot create offline audio directory: {error}");
+        } else {
+            librespot_audio::set_local_audio_dir(offline_audio);
+            librespot_metadata::audio::set_offline_metadata_dir(files_dir.join("offline").join("audio"));
+        }
     }
 
     session::init_session_container();

@@ -51,6 +51,7 @@ class SettingsRepository @Inject constructor(
         val AUTO_TRANSFER = booleanPreferencesKey("auto_transfer")
         val SMART_TRANSFER = booleanPreferencesKey("smart_transfer")
         val BITRATE = stringPreferencesKey("bitrate")
+        val PREFER_OFFLINE_PLAYBACK = booleanPreferencesKey("prefer_offline_playback")
         val CROSSFADE_MILLIS = intPreferencesKey("crossfade_millis")
         val DEVICE_NAME = stringPreferencesKey("device_name")
 
@@ -181,6 +182,7 @@ class SettingsRepository @Inject constructor(
             autoTransfer = prefs[Keys.AUTO_TRANSFER] ?: default.autoTransfer,
             smartTransfer = prefs[Keys.SMART_TRANSFER] ?: default.smartTransfer,
             bitrate = Bitrate.valueOf(bitrate),
+            preferOfflinePlayback = prefs[Keys.PREFER_OFFLINE_PLAYBACK] ?: default.preferOfflinePlayback,
             crossfadeMillis = prefs[Keys.CROSSFADE_MILLIS] ?: default.crossfadeMillis,
             deviceName = prefs[Keys.DEVICE_NAME] ?: default.deviceName,
 
@@ -272,6 +274,10 @@ class SettingsRepository @Inject constructor(
         Bitrate.valueOf(bitrate)
     }
 
+    val preferOfflinePlayback = dataStore.data.map {
+        it[Keys.PREFER_OFFLINE_PLAYBACK] ?: true
+    }
+
     val crossfadeMillis = dataStore.data.map {
         it[Keys.CROSSFADE_MILLIS] ?: 2_000
     }
@@ -343,6 +349,10 @@ class SettingsRepository @Inject constructor(
 
     suspend fun setBitrate(bitrate: Bitrate) {
         dataStore.edit { it[Keys.BITRATE] = bitrate.name }
+    }
+
+    suspend fun setPreferOfflinePlayback(enabled: Boolean) {
+        dataStore.edit { it[Keys.PREFER_OFFLINE_PLAYBACK] = enabled }
     }
 
     suspend fun setCrossfade(crossfadeMillis: Int) {
@@ -640,6 +650,7 @@ data class PlaybackSettings(
     val autoTransfer: Boolean = true,
     val smartTransfer: Boolean = true,
     val bitrate: Bitrate = Bitrate.KBPS320,
+    val preferOfflinePlayback: Boolean = true,
     val crossfadeMillis: Int = 5_000,
     val deviceName: String = "Outify",
 

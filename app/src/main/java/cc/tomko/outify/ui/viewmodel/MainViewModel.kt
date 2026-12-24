@@ -24,6 +24,7 @@ import cc.tomko.outify.data.setting.EpisodeSwipeActionHandler
 import cc.tomko.outify.data.setting.GestureSetting
 import cc.tomko.outify.data.setting.SwipeActionHandler
 import cc.tomko.outify.playback.PlaybackStateHolder
+import cc.tomko.outify.playback.OfflineDownloadManager
 import cc.tomko.outify.ui.GlobalPopupController
 import cc.tomko.outify.ui.PopupSpec
 import cc.tomko.outify.ui.notifications.InAppNotificationController
@@ -50,6 +51,7 @@ class MainViewModel @Inject constructor(
     private val spClient: SpClient,
     private val likedRepository: LikedRepository,
     private val json: Json,
+    private val offlineDownloads: OfflineDownloadManager,
 ) : AndroidViewModel(application) {
     val swipeSettings: Flow<List<GestureSetting>> =
         settingsRepository.interfaceSettings.map { it.gestureSettings }
@@ -94,6 +96,10 @@ class MainViewModel @Inject constructor(
 
         override fun trackInfo(track: Track) {
             openTrackInfo(track)
+        }
+
+        override fun toggleOffline(trackUri: String) {
+            offlineDownloads.toggle(trackUri)
         }
     }
 

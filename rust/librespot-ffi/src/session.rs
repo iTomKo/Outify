@@ -7,7 +7,7 @@ use std::{
     time::Duration,
 };
 
-use crate::{CACHE_DIR, FILES_DIR, TOKIO_RUNTIME};
+use crate::{FILES_DIR, TOKIO_RUNTIME};
 use librespot_core::{Session, SessionConfig, cache::Cache, config::KEYMASTER_CLIENT_ID};
 use once_cell::sync::OnceCell;
 
@@ -51,14 +51,6 @@ pub async fn initialize_session() -> Result<(), librespot_core::Error> {
         }
     };
 
-    // Geting session cache dir
-    let os_cache_dir = match CACHE_DIR.get() {
-        Some(dir) => dir.to_path_buf(),
-        None => {
-            error!("cache dir not set, call libInit first");
-            return Err(librespot_core::Error::internal("cache dir not set"));
-        }
-    };
     let os_files_dir = match FILES_DIR.get() {
         Some(dir) => dir.to_path_buf(),
         None => {
@@ -66,7 +58,9 @@ pub async fn initialize_session() -> Result<(), librespot_core::Error> {
             return Err(librespot_core::Error::internal("files dir not set"));
         }
     };
-    let cache = match Cache::new(Some(&os_files_dir), None, Some(&os_cache_dir), None) {
+
+    let audio_cache_dir = os_files_dir.join("librespot-audio");
+    let cache = match Cache::new(Some(&os_files_dir), None, Some(&audio_cache_dir), None) {
         Ok(c) => c,
         Err(e) => {
             error!("cache init failed: {e}");

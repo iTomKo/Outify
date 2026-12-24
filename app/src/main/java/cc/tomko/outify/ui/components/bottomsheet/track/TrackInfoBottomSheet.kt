@@ -22,6 +22,8 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Person
@@ -43,6 +45,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -63,6 +68,7 @@ import cc.tomko.outify.core.model.CoverSize
 import cc.tomko.outify.core.model.Track
 import cc.tomko.outify.core.model.getCover
 import cc.tomko.outify.data.setting.LocalUiSettings
+import cc.tomko.outify.playback.LocalOfflineDownloadManager
 import cc.tomko.outify.ui.components.SmartImage
 import cc.tomko.outify.ui.notifications.InAppNotificationController
 import kotlinx.coroutines.launch
@@ -94,6 +100,10 @@ fun TrackInfoBottomSheet(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val clipboardManager = LocalClipboard.current
+    val offlineManager = LocalOfflineDownloadManager.current
+    val offlineStates by offlineManager.states.collectAsState()
+    val offlineState = offlineStates[track.uri]
+    LaunchedEffect(track.uri) { offlineManager.refresh(track.uri) }
 
     val imageSize = 96.dp
 
@@ -243,6 +253,25 @@ fun TrackInfoBottomSheet(
                     }
                 }
             }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            ActionCard(
+                icon = if (offlineState?.downloaded == true) Icons.Default.DownloadDone else Icons.Default.Download,
+                title = stringResource(
+                    if (offlineState?.downloaded == true) R.string.offline_remove_download
+                    else R.string.offline_download_track
+                ),
+                subtitle = when {
+                    offlineState?.downloading == true -> stringResource(
+                        R.string.offline_download_progress,
+                        (offlineState.progress * 100).toInt()
+                    )
+                    offlineState?.error != null -> offlineState.error
+                    else -> stringResource(R.string.offline_download_metadata_note)
+                },
+                onClick = { offlineManager.toggle(track.uri) },
+            )
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 

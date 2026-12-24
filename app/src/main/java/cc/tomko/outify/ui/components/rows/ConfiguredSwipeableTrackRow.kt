@@ -19,6 +19,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,6 +39,7 @@ import cc.tomko.outify.core.model.getCover
 import cc.tomko.outify.core.model.sharedTransitionKey
 import cc.tomko.outify.data.setting.LocalSwipeActionHandler
 import cc.tomko.outify.data.setting.LocalSwipeGestureSettings
+import cc.tomko.outify.playback.LocalOfflineDownloadManager
 import cc.tomko.outify.data.setting.buildLongPressAction
 import cc.tomko.outify.data.setting.buildSwipeGesturesForTrack
 import cc.tomko.outify.ui.Haptics
@@ -71,6 +75,10 @@ fun SharedTransitionScope.SwipeableTrackRowConfigured(
 ) {
     val context = LocalContext.current
     val view = LocalView.current
+    val offlineManager = LocalOfflineDownloadManager.current
+    val offlineStates by offlineManager.states.collectAsState()
+    val offlineState = track?.let { offlineStates[it.uri] }
+    LaunchedEffect(track?.uri) { track?.let { offlineManager.refresh(it.uri) } }
 
     if (track == null) {
         Row(
@@ -162,6 +170,8 @@ fun SharedTransitionScope.SwipeableTrackRowConfigured(
                 onArtistClick = onArtistClick,
                 onArtworkClick = onArtworkClick,
                 onTitleClick = onTitleClick,
+                offlineState = offlineState,
+                onOfflineToggle = { offlineManager.toggle(track.uri) },
 
                 trailingContent = {
                     // Liked indicator

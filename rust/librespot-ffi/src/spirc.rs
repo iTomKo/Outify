@@ -121,7 +121,7 @@ static RESTART_REQUESTS: AtomicU32 = AtomicU32::new(0);
 static REBUILDS: AtomicU32 = AtomicU32::new(0);
 static LAST_REBUILD_ATTEMPTS: AtomicU32 = AtomicU32::new(0);
 
-/// Incremented for every freshly built Connect runtime. 
+/// Incremented for every freshly built Connect runtime.
 static RUNTIME_GENERATION: AtomicU64 = AtomicU64::new(0);
 
 /// Generation of the Connect task currently known to be running, written by
@@ -296,7 +296,7 @@ impl SpircRuntime {
             info!("spirc runtime event receiver closed");
         });
 
-        // Supervise the Connect task. 
+        // Supervise the Connect task.
         spawn_watchdog(Arc::clone(&spirc), spirc_task, generation);
 
         GAPLESS.store(gapless, Ordering::Relaxed);
@@ -493,10 +493,8 @@ impl SpircRuntime {
             }
         };
 
-        let start_playing = PLAYBACK_INTENT.should_resume(
-            was_playing,
-            context.options.start_playing,
-        );
+        let start_playing =
+            PLAYBACK_INTENT.should_resume(was_playing, context.options.start_playing);
         let seek_to = LAST_POSITION.load(std::sync::atomic::Ordering::Relaxed);
         let shuffle = IS_SHUFFLING.load(std::sync::atomic::Ordering::Relaxed);
         let repeat_mode =
@@ -518,7 +516,10 @@ impl SpircRuntime {
             seek_to,
         };
 
-        Some(LoadRequest::from_context_uri(context.uri.to_string(), options))
+        Some(LoadRequest::from_context_uri(
+            context.uri.to_string(),
+            options,
+        ))
     }
 }
 
@@ -533,10 +534,7 @@ fn spawn_watchdog(spirc: Arc<Spirc>, spirc_task: JoinHandle<()>, generation: u64
             let stalled = pending_command_expired(generation);
 
             // Surface liveness for diagnostics even when nothing needs fixing.
-            CONNECT_TASK_ALIVE.store(
-                if finished { 0 } else { generation },
-                Ordering::Relaxed,
-            );
+            CONNECT_TASK_ALIVE.store(if finished { 0 } else { generation }, Ordering::Relaxed);
 
             let reason = if finished {
                 Some("spirc task exited unexpectedly")
@@ -570,30 +568,49 @@ fn is_current_runtime(expected: &Arc<Spirc>, generation: u64) -> bool {
 
 fn device_runtime(
     expected: Option<&crate::collection_session::CollectionSession>,
-) -> Result<(Arc<Spirc>, u64, crate::collection_session::CollectionSession), librespot_core::Error> {
+) -> Result<
+    (
+        Arc<Spirc>,
+        u64,
+        crate::collection_session::CollectionSession,
+    ),
+    librespot_core::Error,
+> {
     if SpircState::from_u8(STATE.load(Ordering::Acquire)) != SpircState::Ready {
-        return Err(librespot_core::Error::unavailable("Connect runtime is not ready"));
+        return Err(librespot_core::Error::unavailable(
+            "Connect runtime is not ready",
+        ));
     }
     let (spirc, generation) = with_spirc(|runtime| (runtime.spirc.clone(), runtime.generation))
         .map_err(librespot_core::Error::unavailable)?;
     let identity = crate::collection_session::identity(spirc.session())?;
     crate::collection_session::ensure_current(&identity)?;
     if expected.is_some_and(|expected| expected != &identity) {
-        return Err(librespot_core::Error::unavailable("Playback session was replaced before Connect request"));
+        return Err(librespot_core::Error::unavailable(
+            "Playback session was replaced before Connect request",
+        ));
     }
     Ok((spirc, generation, identity))
 }
 
 pub async fn devices() -> Result<crate::types::responses::DevicesResponse, librespot_core::Error> {
     let (spirc, generation, identity) = device_runtime(None)?;
-    let roster = tokio::time::timeout(Duration::from_secs(10), spirc.connect_devices()).await
+    let roster = tokio::time::timeout(Duration::from_secs(10), spirc.connect_devices())
+        .await
         .map_err(|_| librespot_core::Error::deadline_exceeded("Connect devices are not ready"))??;
     crate::collection_session::ensure_current(&identity)?;
     if !is_current_runtime(&spirc, generation)
-        || SpircState::from_u8(STATE.load(Ordering::Acquire)) != SpircState::Ready {
-        return Err(librespot_core::Error::unavailable("Connect runtime was replaced"));
+        || SpircState::from_u8(STATE.load(Ordering::Acquire)) != SpircState::Ready
+    {
+        return Err(librespot_core::Error::unavailable(
+            "Connect runtime was replaced",
+        ));
     }
-    Ok(crate::connect_devices::response(roster, spirc.session().device_id().to_owned(), identity))
+    Ok(crate::connect_devices::response(
+        roster,
+        spirc.session().device_id().to_owned(),
+        identity,
+    ))
 }
 
 /// A read of the existing cache, never a second registration or HTTP request.
@@ -602,27 +619,57 @@ pub fn playback_snapshot() -> Result<crate::remote_playback::Snapshot, librespot
     let roster = spirc.current_connect_devices()?;
     crate::collection_session::ensure_current(&identity)?;
     if !is_current_runtime(&spirc, generation) {
-        return Err(librespot_core::Error::unavailable("Connect runtime was replaced"));
+        return Err(librespot_core::Error::unavailable(
+            "Connect runtime was replaced",
+        ));
     }
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
-        .map_err(librespot_core::Error::internal)?.as_millis() as i64;
-    Ok(crate::remote_playback::snapshot(&roster, spirc.session().device_id().to_owned(),
-        identity, generation, now, spirc.session().time_delta().saturating_mul(1000)))
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(librespot_core::Error::internal)?
+        .as_millis() as i64;
+    Ok(crate::remote_playback::snapshot(
+        &roster,
+        spirc.session().device_id().to_owned(),
+        identity,
+        generation,
+        now,
+        spirc.session().time_delta().saturating_mul(1000),
+    ))
 }
 
-pub async fn remote_command(command: crate::remote_playback::Command) -> Result<(), librespot_core::Error> {
+pub async fn remote_command(
+    command: crate::remote_playback::Command,
+) -> Result<(), librespot_core::Error> {
     let (spirc, generation, identity) = device_runtime(Some(&command.target.session))?;
     let guard = || {
-        if generation != command.target.runtime || !is_current_runtime(&spirc, generation)
-            || SpircState::from_u8(STATE.load(Ordering::Acquire)) != SpircState::Ready {
-            return Err(librespot_core::Error::unavailable("Connect runtime was replaced"));
+        if generation != command.target.runtime
+            || !is_current_runtime(&spirc, generation)
+            || SpircState::from_u8(STATE.load(Ordering::Acquire)) != SpircState::Ready
+        {
+            return Err(librespot_core::Error::unavailable(
+                "Connect runtime was replaced",
+            ));
         }
-        crate::remote_playback::validate(&spirc.current_connect_devices()?, &command, spirc.session().device_id())
+        crate::remote_playback::validate(
+            &spirc.current_connect_devices()?,
+            &command,
+            spirc.session().device_id(),
+        )
     };
     guard()?;
-    let (method, endpoint, body) = crate::remote_playback::wire(&command, spirc.session().device_id())?;
-    crate::native_request::request_guarded(spirc.session(), &identity, method, &endpoint,
-        "application/json", &body, true, guard).await?;
+    let (method, endpoint, body) =
+        crate::remote_playback::wire(&command, spirc.session().device_id())?;
+    crate::native_request::request_guarded(
+        spirc.session(),
+        &identity,
+        method,
+        &endpoint,
+        "application/json",
+        &body,
+        true,
+        guard,
+    )
+    .await?;
     Ok(())
 }
 
@@ -634,15 +681,27 @@ pub async fn transfer_device(
     let (spirc, generation, identity) = device_runtime(Some(&expected))?;
     let checked = spirc.clone();
     let expected_guard = identity.clone();
-    tokio::time::timeout(Duration::from_secs(30), spirc.transfer_to(device_id, move || {
-        is_current_runtime(&checked, generation)
-            && SpircState::from_u8(STATE.load(Ordering::Acquire)) == SpircState::Ready
-            && crate::collection_session::ensure_current(&expected_guard).is_ok()
-    })).await.map_err(|_| librespot_core::Error::deadline_exceeded("Connect transfer timed out; check the current device before retrying"))??;
+    tokio::time::timeout(
+        Duration::from_secs(30),
+        spirc.transfer_to(device_id, move || {
+            is_current_runtime(&checked, generation)
+                && SpircState::from_u8(STATE.load(Ordering::Acquire)) == SpircState::Ready
+                && crate::collection_session::ensure_current(&expected_guard).is_ok()
+        }),
+    )
+    .await
+    .map_err(|_| {
+        librespot_core::Error::deadline_exceeded(
+            "Connect transfer timed out; check the current device before retrying",
+        )
+    })??;
     crate::collection_session::ensure_current(&identity)?;
     if !is_current_runtime(&spirc, generation)
-        || SpircState::from_u8(STATE.load(Ordering::Acquire)) != SpircState::Ready {
-        return Err(librespot_core::Error::unavailable("Connect runtime was replaced during transfer"));
+        || SpircState::from_u8(STATE.load(Ordering::Acquire)) != SpircState::Ready
+    {
+        return Err(librespot_core::Error::unavailable(
+            "Connect runtime was replaced during transfer",
+        ));
     }
     Ok(())
 }
@@ -760,6 +819,18 @@ fn handle_event(event: PlayerEvent) {
             IS_PLAYING.store(false, Ordering::Relaxed);
             notify_buffer_state("stopped");
             crate::jni_utils::playback::on_player_status(false);
+        }
+        PlayerEvent::Unavailable {
+            ref track_id,
+            audio_key_refused,
+            ..
+        } => {
+            // Spirc pauses instead of skipping when Spotify refused the audio key. Surface
+            // that to the UI so it can explain why playback stopped.
+            if audio_key_refused {
+                warn!("audio key refused for <{track_id}>, notifying UI");
+                crate::jni_utils::playback::on_audio_key_refused();
+            }
         }
         PlayerEvent::TimeToPreloadNextTrack {
             play_request_id: _,
@@ -1050,7 +1121,9 @@ pub fn diagnostics() -> Vec<(&'static str, String)> {
         ),
         (
             "allow paused remote transfer",
-            ALLOW_TRANSFER_FROM_PAUSED_REMOTE.load(Ordering::Relaxed).to_string(),
+            ALLOW_TRANSFER_FROM_PAUSED_REMOTE
+                .load(Ordering::Relaxed)
+                .to_string(),
         ),
         ("applied gapless", settings.gapless.to_string()),
         ("applied normalise", settings.normalisation.to_string()),
@@ -1089,7 +1162,11 @@ fn task_alive() -> bool {
 fn command_ack_diagnostics() -> String {
     match PENDING_COMMAND.get().and_then(|m| m.lock().ok()) {
         Some(guard) => match guard.as_ref() {
-            Some(p) => format!("{} pending for {}s", p.label, p.armed_at.elapsed().as_secs()),
+            Some(p) => format!(
+                "{} pending for {}s",
+                p.label,
+                p.armed_at.elapsed().as_secs()
+            ),
             None => "none".to_string(),
         },
         None => "unavailable".to_string(),
@@ -1142,7 +1219,8 @@ pub async fn automatic_transfer(force_smart: bool, restore: Option<bool>) -> Res
                     .remote_playback_state()
                     .await
                     .map_err(|error| error.to_string())?;
-                Ok(!state.allows_transfer(ALLOW_TRANSFER_FROM_PAUSED_REMOTE.load(Ordering::Relaxed)))
+                Ok(!state
+                    .allows_transfer(ALLOW_TRANSFER_FROM_PAUSED_REMOTE.load(Ordering::Relaxed)))
             },
         )
         .await?;
@@ -1333,22 +1411,16 @@ mod tests {
     #[tokio::test]
     async fn disabled_transfer_preferences_skip_unnecessary_reconnect_lookups() {
         assert!(
-            !automatic_transfer_allowed(
-                false,
-                true,
-                async { panic!("auto off") },
-                async { panic!("auto off") },
-            )
+            !automatic_transfer_allowed(false, true, async { panic!("auto off") }, async {
+                panic!("auto off")
+            },)
             .await
             .unwrap()
         );
         assert!(
-            automatic_transfer_allowed(
-                true,
-                false,
-                async { panic!("smart off") },
-                async { panic!("smart off") },
-            )
+            automatic_transfer_allowed(true, false, async { panic!("smart off") }, async {
+                panic!("smart off")
+            },)
             .await
             .unwrap()
         );

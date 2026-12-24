@@ -1,8 +1,9 @@
 // We seperate JNI only logic from the rust wrapper
 
-mod metadata;
 mod jam;
+mod metadata;
 mod oauth;
+pub(crate) mod offline;
 pub mod playback;
 pub mod session;
 mod spclient;

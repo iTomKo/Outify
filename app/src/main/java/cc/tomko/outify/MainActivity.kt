@@ -84,6 +84,8 @@ import cc.tomko.outify.data.setting.LocalEpisodeSwipeActionHandler
 import cc.tomko.outify.data.setting.LocalSwipeActionHandler
 import cc.tomko.outify.data.setting.LocalSwipeGestureSettings
 import cc.tomko.outify.data.setting.LocalUiSettings
+import cc.tomko.outify.playback.LocalOfflineDownloadManager
+import cc.tomko.outify.playback.OfflineDownloadManager
 import cc.tomko.outify.ui.GlobalPopupController
 import cc.tomko.outify.ui.Haptics
 import cc.tomko.outify.ui.OutifyTheme
@@ -130,6 +132,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var volumeController: VolumeController
+
+    @Inject
+    lateinit var offlineDownloadManager: OfflineDownloadManager
 
     private val deepLinkFlow = MutableSharedFlow<Uri>(extraBufferCapacity = 1)
 
@@ -362,6 +367,7 @@ class MainActivity : ComponentActivity() {
                         SharedTransitionLayout {
                             CompositionLocalProvider(
                                 LocalSharedTransitionScope provides this,
+                                LocalOfflineDownloadManager provides offlineDownloadManager,
                                 LocalSwipeGestureSettings provides trackSwipeSettings,
                                 LocalEpisodeSwipeActionHandler provides viewModel.episodeSwipeActionHandler,
                                 LocalSwipeActionHandler provides viewModel.swipeActionHandler,

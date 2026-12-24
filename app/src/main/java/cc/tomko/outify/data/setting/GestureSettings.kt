@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoveUp
 import androidx.compose.material.icons.filled.Queue
@@ -34,6 +35,7 @@ fun GestureAction.getDisplayName(): Int = when (this) {
     GestureAction.ADD_TO_PLAYLIST -> R.string.gesture_action_add_to_playlist
     GestureAction.ADD_TO_FAVORITE -> R.string.cd_add_to_favorites
     GestureAction.SHOW_TRACK_INFO -> R.string.gesture_action_show_track_info
+    GestureAction.DOWNLOAD_OFFLINE -> R.string.offline_download_track
     GestureAction.NONE -> R.string.gesture_action_none
 }
 
@@ -76,6 +78,8 @@ fun GestureAction.DisplayIcon(modifier: Modifier = Modifier) {
             modifier = modifier
         )
 
+        GestureAction.DOWNLOAD_OFFLINE -> Icon(Icons.Default.Download, contentDescription = null, modifier = modifier)
+
         GestureAction.NONE -> Icon(
             Icons.Default.Info,
             contentDescription = null,
@@ -115,6 +119,7 @@ enum class GestureAction {
     ADD_TO_PLAYLIST,
     ADD_TO_FAVORITE,
     SHOW_TRACK_INFO,
+    DOWNLOAD_OFFLINE,
     NONE
 }
 
@@ -135,6 +140,7 @@ interface SwipeActionHandler {
     fun favorite(trackUri: String)
     fun addToPlaylist(track: Track)
     fun trackInfo(track: Track)
+    fun toggleOffline(trackUri: String)
 }
 
 val LocalSwipeGestureSettings = compositionLocalOf<List<GestureSetting>> { emptyList() }
@@ -146,6 +152,7 @@ val LocalSwipeActionHandler = compositionLocalOf<SwipeActionHandler> {
         override fun favorite(trackUri: String) {}
         override fun addToPlaylist(track: Track) {}
         override fun trackInfo(track: Track) {}
+        override fun toggleOffline(trackUri: String) {}
     }
 }
 
@@ -187,6 +194,10 @@ fun buildSwipeGesturesForTrack(
 
             GestureAction.SHOW_TRACK_INFO -> {
                 { actionHandler.trackInfo(track) }
+            }
+
+            GestureAction.DOWNLOAD_OFFLINE -> {
+                { actionHandler.toggleOffline(track.uri) }
             }
 
             GestureAction.NONE -> null
@@ -235,6 +246,8 @@ fun buildSwipeGesturesForTrack(
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize()
                 )
+
+                GestureAction.DOWNLOAD_OFFLINE -> Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.fillMaxSize())
 
                 GestureAction.NONE -> Icon(
                     Icons.Default.Info,
@@ -294,6 +307,10 @@ fun buildLongPressAction(
             { handler.trackInfo(track) }
         }
 
+        GestureAction.DOWNLOAD_OFFLINE -> {
+            { handler.toggleOffline(track.uri) }
+        }
+
         else -> null
     }
 }
@@ -309,6 +326,7 @@ private fun colorForAction(
     GestureAction.ADD_TO_PLAYLIST -> colorScheme.primary
     GestureAction.ADD_TO_FAVORITE -> if (isLiked) Color(0xC4E53935) else colorScheme.error
     GestureAction.SHOW_TRACK_INFO -> colorScheme.secondary
+    GestureAction.DOWNLOAD_OFFLINE -> colorScheme.tertiaryContainer
     GestureAction.NONE -> Color.Unspecified
 }
 
