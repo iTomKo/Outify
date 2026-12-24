@@ -46,6 +46,12 @@ class OfflineDownloadManager @Inject constructor(
     private val mutableStates = MutableStateFlow<Map<String, OfflineDownloadState>>(emptyMap())
     val states: StateFlow<Map<String, OfflineDownloadState>> = mutableStates.asStateFlow()
 
+    private val mutableLimited = MutableStateFlow(false)
+    val limited = mutableLimited.asStateFlow()
+
+    private val mutableLikedBatch = MutableStateFlow<List<String>>(emptyList())
+    val likedBatch = mutableLikedBatch.asStateFlow()
+
     fun state(uri: String): OfflineDownloadState = mutableStates.value[uri] ?: OfflineDownloadState()
 
     fun refresh(uri: String) {
@@ -66,12 +72,23 @@ class OfflineDownloadManager @Inject constructor(
 
     fun downloadAll(uris: List<String>) = uris.forEach(::download)
 
+    fun downloadLiked(uris: List<String>) {
+        mutableLikedBatch.value = uris
+        downloadAll(uris)
+    }
+
     private val jobs = ConcurrentHashMap<String, Job>()
 
     fun download(uri: String) {
         if (!claim(uri)) return
         jobs[uri] = scope.launch {
             slots.withPermit {
+                // Skipping waiting the delay when we already have it downloaded
+                if (state(uri).queued && OfflineNative.nativeIsDownloaded(uri)) {
+                    publish(uri, OfflineDownloadState(downloaded = true, progress = 1f))
+                    return@withPermit
+                }
+
                 var backoff = 30_000L
                 var attempts = 0
                 while (true) {
@@ -83,10 +100,15 @@ class OfflineDownloadManager @Inject constructor(
                         break
                     }
                     publish(uri, OfflineDownloadState(downloading = true, queued = true))
-                    delay(backoff.milliseconds)
+                    mutableLimited.value = true
+                    try {
+                        delay(backoff.milliseconds)
+                    } finally {
+                        mutableLimited.value = false
+                    }
                     backoff *= 2
                 }
-                delay(5_000.milliseconds)
+                delay(500.milliseconds)
             }
         }
     }

@@ -69,10 +69,13 @@ import cc.tomko.outify.core.model.OutifyUri
 import cc.tomko.outify.core.model.toPlayableAudio
 import cc.tomko.outify.core.model.toSpotifyUri
 import cc.tomko.outify.fabBottomPadding
+import cc.tomko.outify.playback.LocalOfflineDownloadManager
 import cc.tomko.outify.ui.components.ArtworkBackground
 import cc.tomko.outify.ui.components.CollapsingHeader
+import cc.tomko.outify.ui.components.DownloadBanner
 import cc.tomko.outify.ui.components.bottomsheet.library.FilterSortBottomSheet
 import cc.tomko.outify.ui.components.rememberCollapsingHeaderState
+import cc.tomko.outify.ui.components.rows.LikedDownloadButton
 import cc.tomko.outify.ui.components.rows.SwipeableTrackRowConfigured
 import cc.tomko.outify.ui.screens.MaterialSearchBar
 import cc.tomko.outify.ui.viewmodel.library.LikedViewModel
@@ -95,6 +98,7 @@ fun SharedTransitionScope.LikedScreen(
 ) {
     val spirc = viewModel.spirc
     val tracks by viewModel.likedTracks.collectAsState()
+    val batch by LocalOfflineDownloadManager.current.likedBatch.collectAsState()
 
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -236,6 +240,12 @@ fun SharedTransitionScope.LikedScreen(
                 }
             }
 
+            if (batch.isNotEmpty()) {
+                item {
+                    DownloadBanner(uris = batch, modifier = Modifier.padding(horizontal = 12.dp))
+                }
+            }
+
             if (isRefreshing) {
                 item {
                     SyncProgressBanner(
@@ -319,6 +329,9 @@ fun SharedTransitionScope.LikedScreen(
                 ) {
                     Icon(Icons.Rounded.Shuffle, null)
                 }
+            },
+            actionButtonContent = {
+                LikedDownloadButton(uris = remember(tracks) { tracks.map { it.uri } })
             }
         )
 

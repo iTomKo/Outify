@@ -20,6 +20,7 @@ import cc.tomko.outify.playback.LocalOfflineDownloadManager
 import cc.tomko.outify.playback.OfflineDownloadState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 
 /** Sits on top of the artwork: wavy ring while downloading, a short check when done. */
@@ -201,5 +202,102 @@ fun CollectionDownloadButton(uris: List<String>) {
                 TextButton(onClick = { confirmRemove = false }) { Text("Cancel") }
             },
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun LikedDownloadButton(uris: List<String>) {
+    if (uris.isEmpty()) return
+
+    val manager = LocalOfflineDownloadManager.current
+    val states by manager.states.collectAsState()
+    val batch by manager.likedBatch.collectAsState()
+    val scope = rememberCoroutineScope()
+    var showSheet by remember { mutableStateOf(false) }
+
+    val items = batch.map { states[it] ?: OfflineDownloadState() }
+    val downloading = items.any { it.downloading }
+    val progress = items.sumOf { if (it.downloaded) 1.0 else it.progress.toDouble() }
+        .toFloat() / items.size.coerceAtLeast(1)
+
+    DownloadButton(
+        downloading = downloading,
+        downloaded = uris.all { states[it]?.downloaded == true },
+        progress = progress,
+        label = if (downloading) "Cancel download" else "Download liked songs",
+        onClick = { if (downloading) manager.cancel(batch) else showSheet = true },
+    )
+
+    if (!showSheet) return
+
+    LaunchedEffect(uris) { uris.forEach(manager::refresh) }
+
+    // Wait until every track has been checked, or saved ones would be counted as missing
+    val ready = uris.all { it in states }
+    val remaining = uris.filter { states[it]?.downloaded != true }
+    val saved = uris.filter { states[it]?.downloaded == true }
+
+    var chosen by remember { mutableIntStateOf(50) }
+    val count = chosen.coerceAtMost(remaining.size)
+
+    ModalBottomSheet(onDismissRequest = { showSheet = false }) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                when {
+                    !ready -> "Checking downloads"
+                    remaining.isEmpty() -> "All liked songs are downloaded"
+                    else -> "Download next $count"
+                },
+                style = MaterialTheme.typography.headlineSmall,
+            )
+            if (!ready) LinearProgressIndicator(Modifier.fillMaxWidth())
+
+            if (ready && remaining.isNotEmpty()) {
+                Text(
+                    "${saved.size} saved, ${remaining.size} left",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (remaining.size > 1) {
+                    Slider(
+                        value = count.toFloat(),
+                        onValueChange = { chosen = it.roundToInt() },
+                        valueRange = 1f..remaining.size.toFloat(),
+                    )
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(25, 50, 100).filter { it < remaining.size }.forEach { n ->
+                        FilterChip(selected = count == n, onClick = { chosen = n }, label = { Text("$n") })
+                    }
+                    FilterChip(
+                        selected = count == remaining.size,
+                        onClick = { chosen = remaining.size },
+                        label = { Text("All ${remaining.size}") },
+                    )
+                }
+            }
+
+            Button(
+                onClick = {
+                    manager.downloadLiked(remaining.take(count))
+                    showSheet = false
+                },
+                enabled = ready && remaining.isNotEmpty(),
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Download") }
+
+            if (saved.isNotEmpty()) {
+                TextButton(
+                    onClick = {
+                        scope.launch { saved.forEach { manager.remove(it) } }
+                        showSheet = false
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Remove ${saved.size} downloaded") }
+            }
+        }
     }
 }
