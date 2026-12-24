@@ -4,6 +4,7 @@ import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -76,7 +77,6 @@ fun TrackRow(
     onTitleClick: (() -> Unit)? = null,
     onArtistClick: ((Artist) -> Unit)? = null,
     offlineState: OfflineDownloadState? = null,
-    onOfflineToggle: (() -> Unit)? = null,
 
     contentDescription: String? = null,
 
@@ -116,185 +116,165 @@ fun TrackRow(
         },
     ) {
         Column {
-        Row(
-            modifier = modifier
-                .padding(
-                    horizontal = 12.dp, vertical = when (density) {
-                        TrackRowDensity.Compact -> 6.dp
-                        TrackRowDensity.Default -> 8.dp
-                        TrackRowDensity.Spacious -> 12.dp
-                    }
-                )
-                .fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(
-                color = color,
-                shape = RoundedCornerShape(6.dp),
-                modifier = Modifier
-                    .padding(start = 16.dp, top = 2.dp, bottom = 2.dp)
-                    .size(imageDp)
-            ) {
-                SmartImage(
-                    url = artworkUrl,
-                    contentDescription = stringResource(R.string.common_artwork),
-                    modifier = artworkModifier
-                        .then(
-                            if (onArtworkClick != null) {
-                                Modifier.combinedClickable(
-                                    onClick = { onArtworkClick() },
-                                    onLongClick = {}
-                                )
-                            } else Modifier
-                        ),
-                    monochrome = LocalUiSettings.current.monochromeTracks
-                )
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = 8.dp),
-                verticalArrangement = Arrangement.Center
-            ) {
-                Text(
-                    text = title,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        fontSize = when (density) {
-                            TrackRowDensity.Compact -> 14.sp
-                            TrackRowDensity.Default -> 16.sp
-                            TrackRowDensity.Spacious -> 18.sp
+            Row(
+                modifier = modifier
+                    .padding(
+                        horizontal = 12.dp, vertical = when (density) {
+                            TrackRowDensity.Compact -> 6.dp
+                            TrackRowDensity.Default -> 8.dp
+                            TrackRowDensity.Spacious -> 12.dp
                         }
-                    ),
+                    )
+                    .fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    color = color,
+                    shape = RoundedCornerShape(6.dp),
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .then(
-                            if (onTitleClick != null) {
-                                Modifier.combinedClickable(
-                                    onClick = { onTitleClick() },
-                                    onLongClick = {}
-                                )
-                            } else Modifier
+                        .padding(start = 16.dp, top = 2.dp, bottom = 2.dp)
+                        .size(imageDp)
+                ) {
+                    Box {
+                        SmartImage(
+                            url = artworkUrl,
+                            contentDescription = stringResource(R.string.common_artwork),
+                            modifier = artworkModifier
+                                .then(
+                                    if (onArtworkClick != null) {
+                                        Modifier.combinedClickable(
+                                            onClick = { onArtworkClick() },
+                                            onLongClick = {}
+                                        )
+                                    } else Modifier
+                                ),
+                            monochrome = LocalUiSettings.current.monochromeTracks
                         )
-                        .testTag("trackrow.title")
-                )
 
-                Spacer(modifier = Modifier.height(2.dp))
-
-                // Artists
-                if (!showAlbumName) {
-                    Row(modifier = modifier) {
-                        artists.forEachIndexed { index, artist ->
-
-                            Text(
-                                text = artist.name,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier
-                                    .then(
-                                        if (onArtistClick != null) {
-                                            Modifier.combinedClickable(
-                                                onClick = { onArtistClick(artist) },
-                                                onLongClick = {}
-                                            )
-                                        } else Modifier
-                                    )
-                                    .testTag("trackrow.artist.$index")
-                            )
-
-                            // Add comma separator except after last
-                            if (index < artists.lastIndex) {
-                                Text(
-                                    text = ", ",
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            }
-                        }
+                        ArtworkDownloadOverlay(offlineState, Modifier.matchParentSize())
                     }
-                } else {
+                }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp),
+                    verticalArrangement = Arrangement.Center
+                ) {
                     Text(
-                        text = albumName ?: "",
+                        text = title,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontSize = when (density) {
+                                TrackRowDensity.Compact -> 14.sp
+                                TrackRowDensity.Default -> 16.sp
+                                TrackRowDensity.Spacious -> 18.sp
+                            }
+                        ),
                         modifier = Modifier
+                            .fillMaxWidth()
                             .then(
-                                if (onArtworkClick != null) {
+                                if (onTitleClick != null) {
                                     Modifier.combinedClickable(
-                                        onClick = { onArtworkClick?.invoke() },
+                                        onClick = { onTitleClick() },
                                         onLongClick = {}
                                     )
                                 } else Modifier
                             )
+                            .testTag("trackrow.title")
                     )
-                }
-            }
 
-            Row(
-                modifier = Modifier
-                    .padding(end = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (isLoaded) {
-                    AudioBarsIndicator(
-                        isPlaying = isPlaying,
-                        barCount = 4,
-                        barWidth = 3.dp,
-                        barHeight = 12.dp,
-                        spacing = 3.dp,
-                        color = LocalContentColor.current
-                    )
-                }
+                    Spacer(modifier = Modifier.height(2.dp))
 
-                if (isExplicit) {
-                    Icon(
-                        Icons.Default.Explicit,
-                        contentDescription = null
-                    )
-                }
+                    // Artists
+                    if (!showAlbumName) {
+                        Row(modifier = modifier) {
+                            artists.forEachIndexed { index, artist ->
 
-                if (isSelected) {
-                    Checkbox(
-                        checked = true,
-                        onCheckedChange = null
-                    )
-                }
+                                Text(
+                                    text = artist.name,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier
+                                        .then(
+                                            if (onArtistClick != null) {
+                                                Modifier.combinedClickable(
+                                                    onClick = { onArtistClick(artist) },
+                                                    onLongClick = {}
+                                                )
+                                            } else Modifier
+                                        )
+                                        .testTag("trackrow.artist.$index")
+                                )
 
-                if (onOfflineToggle != null) {
-                    IconButton(onClick = onOfflineToggle, enabled = offlineState?.downloading != true) {
-                        if (offlineState?.downloading == true) {
-                            androidx.compose.material3.CircularProgressIndicator(
-                                progress = { offlineState.progress },
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
-                            )
-                        } else {
-                            Icon(
-                                imageVector = if (offlineState?.downloaded == true) Icons.Default.DownloadDone else Icons.Default.Download,
-                                contentDescription = stringResource(
-                                    if (offlineState?.downloaded == true) R.string.offline_remove_download
-                                    else R.string.offline_download_track
-                                ),
-                            )
+                                // Add comma separator except after last
+                                if (index < artists.lastIndex) {
+                                    Text(
+                                        text = ", ",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                            }
                         }
+                    } else {
+                        Text(
+                            text = albumName ?: "",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier
+                                .then(
+                                    if (onArtworkClick != null) {
+                                        Modifier.combinedClickable(
+                                            onClick = { onArtworkClick?.invoke() },
+                                            onLongClick = {}
+                                        )
+                                    } else Modifier
+                                )
+                        )
                     }
                 }
 
-                trailingContent?.invoke()
+                Row(
+                    modifier = Modifier
+                        .padding(end = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    DownloadedBadge(offlineState)
+
+                    if (isLoaded) {
+                        AudioBarsIndicator(
+                            isPlaying = isPlaying,
+                            barCount = 4,
+                            barWidth = 3.dp,
+                            barHeight = 12.dp,
+                            spacing = 3.dp,
+                            color = LocalContentColor.current
+                        )
+                    }
+
+                    if (isExplicit) {
+                        Icon(
+                            Icons.Default.Explicit,
+                            contentDescription = null
+                        )
+                    }
+
+                    if (isSelected) {
+                        Checkbox(
+                            checked = true,
+                            onCheckedChange = null
+                        )
+                    }
+
+                    trailingContent?.invoke()
+                }
             }
-        }
-        if (offlineState?.downloading == true) {
-            LinearProgressIndicator(
-                progress = { offlineState.progress },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
-            )
-        }
         }
     }
 }

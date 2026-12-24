@@ -171,7 +171,6 @@ fun SharedTransitionScope.SwipeableTrackRowConfigured(
                 onArtworkClick = onArtworkClick,
                 onTitleClick = onTitleClick,
                 offlineState = offlineState,
-                onOfflineToggle = { offlineManager.toggle(track.uri) },
 
                 trailingContent = {
                     // Liked indicator

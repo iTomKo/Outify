@@ -638,6 +638,7 @@
     <string name="lyrics_not_found">No lyrics found, sorry!</string>
     <string name="lyrics_resync">Sync</string>
     <string name="lyrics_source_word">Word</string>
+    <string name="downloaded">Downloaded</string>
     <plurals name="jam_listeners">
         <item quantity="one">%d listener</item>
         <item quantity="other">%d listeners</item>
