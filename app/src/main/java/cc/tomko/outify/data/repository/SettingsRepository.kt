@@ -113,6 +113,10 @@ class SettingsRepository @Inject constructor(
             val FORWARD_DURATION_MS = longPreferencesKey("forward_duration_ms")
         }
 
+        object Offline {
+            val DOWNLOAD_BITRATE = stringPreferencesKey("offline_download_bitrate")
+        }
+
         object Folders {
             val FOLDERS = stringPreferencesKey("playlist_folders_v1")
         }
@@ -278,6 +282,11 @@ class SettingsRepository @Inject constructor(
         it[Keys.PREFER_OFFLINE_PLAYBACK] ?: true
     }
 
+    val offlineDownloadBitrate = dataStore.data.map {
+        val bitrate = it[Keys.Offline.DOWNLOAD_BITRATE] ?: Bitrate.KBPS320.name
+        Bitrate.valueOf(bitrate)
+    }
+
     val crossfadeMillis = dataStore.data.map {
         it[Keys.CROSSFADE_MILLIS] ?: 2_000
     }
@@ -353,6 +362,10 @@ class SettingsRepository @Inject constructor(
 
     suspend fun setPreferOfflinePlayback(enabled: Boolean) {
         dataStore.edit { it[Keys.PREFER_OFFLINE_PLAYBACK] = enabled }
+    }
+
+    suspend fun setOfflineDownloadBitrate(bitrate: Bitrate) {
+        dataStore.edit { it[Keys.Offline.DOWNLOAD_BITRATE] = bitrate.name }
     }
 
     suspend fun setCrossfade(crossfadeMillis: Int) {

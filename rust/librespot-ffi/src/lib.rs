@@ -30,6 +30,7 @@ mod pathfinder;
 mod home;
 mod podcast_api;
 mod offline;
+mod offline_storage;
 
 use std::path::PathBuf;
 

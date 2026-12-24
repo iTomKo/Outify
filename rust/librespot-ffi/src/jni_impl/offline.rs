@@ -3,7 +3,7 @@ use std::{cell::RefCell, fs, path::PathBuf};
 use jni::{
     JNIEnv,
     objects::{JByteArray, JClass, JObject, JString, JValue},
-    sys::{jboolean, jstring},
+    sys::{jboolean, jint, jstring},
 };
 use librespot_core::{FileId, audio_key::AudioKey};
 
@@ -19,6 +19,7 @@ pub extern "system" fn Java_cc_tomko_outify_playback_OfflineNative_nativeDownloa
     mut env: JNIEnv,
     _class: JClass,
     uri: JString,
+    bitrate: jint,
     listener: JObject,
 ) -> jstring {
     let uri: String = match env.get_string(&uri) {
@@ -50,6 +51,7 @@ pub extern "system" fn Java_cc_tomko_outify_playback_OfflineNative_nativeDownloa
         &session,
         &uri,
         &directory,
+        bitrate as u32,
         |done, total| {
             let mut env = env.borrow_mut();
             let _ = env.call_method(

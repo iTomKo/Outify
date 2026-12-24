@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.DeveloperMode
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Interests
@@ -51,6 +52,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     openInterfaceSettings: () -> Unit,
     openPlaybackSettings: () -> Unit,
+    openDownloadSettings: () -> Unit,
     openMiscSettings: () -> Unit,
     openAboutSettings: () -> Unit,
 ) {
@@ -117,6 +119,14 @@ fun SettingsScreen(
                         description = stringResource(R.string.settings_playback_desc),
                         icon = { Icon(Icons.Default.Headphones, contentDescription = null) },
                         onClick = openPlaybackSettings,
+                    )
+                }
+                entry {
+                    NavigationPreferenceEntry(
+                        title = { Text(stringResource(R.string.settings_downloads)) },
+                        description = stringResource(R.string.settings_downloads_desc),
+                        icon = { Icon(Icons.Default.Download, contentDescription = null) },
+                        onClick = openDownloadSettings,
                     )
                 }
             }

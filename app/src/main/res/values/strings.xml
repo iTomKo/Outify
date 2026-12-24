@@ -639,6 +639,9 @@
     <string name="lyrics_resync">Sync</string>
     <string name="lyrics_source_word">Word</string>
     <string name="downloaded">Downloaded</string>
+    <string name="settings_downloads">Downloads</string>
+    <string name="settings_downloads_desc">Parallelism, storage, ..</string>
+    <string name="settings_bitrate_offline_desc">Choose your preffered download quality</string>
     <plurals name="jam_listeners">
         <item quantity="one">%d listener</item>
         <item quantity="other">%d listeners</item>

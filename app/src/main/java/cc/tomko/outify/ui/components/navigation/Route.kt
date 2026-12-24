@@ -55,6 +55,9 @@ sealed interface Route : NavKey {
     data object PlaybackSettings : Route, NavKey
 
     @Serializable
+    data object OfflineStorageSettings : Route, NavKey
+
+    @Serializable
     data object AppearanceSettings : Route, NavKey
 
     @Serializable

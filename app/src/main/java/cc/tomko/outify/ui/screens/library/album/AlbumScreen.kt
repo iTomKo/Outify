@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -65,6 +66,7 @@ import cc.tomko.outify.ui.components.AutoScrollingText
 import cc.tomko.outify.ui.components.CollapsingHeader
 import cc.tomko.outify.ui.components.ErrorScreen
 import cc.tomko.outify.ui.components.rememberCollapsingHeaderState
+import cc.tomko.outify.ui.components.rows.CollectionDownloadButton
 import cc.tomko.outify.ui.components.rows.SwipeableTrackRowConfigured
 import cc.tomko.outify.ui.viewmodel.detail.AlbumDetailViewModel
 import kotlinx.coroutines.delay
@@ -250,13 +252,17 @@ fun SharedTransitionScope.AlbumDetailScreen(
                         }
                     },
                     actionButtonContent = {
-                        FilledIconButton(onClick = { viewModel.toggleSave() }) {
-                            Icon(
-                                imageVector = if (isSaved) Icons.Rounded.Favorite else Icons.Filled.FavoriteBorder,
-                                contentDescription = if (isSaved) stringResource(R.string.cd_unfavorite) else stringResource(
-                                    R.string.cd_favorite
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CollectionDownloadButton(uris = remember(tracks) { tracks.map { it.uri } })
+
+                            FilledIconButton(onClick = { viewModel.toggleSave() }) {
+                                Icon(
+                                    imageVector = if (isSaved) Icons.Rounded.Favorite else Icons.Filled.FavoriteBorder,
+                                    contentDescription = if (isSaved) stringResource(R.string.cd_unfavorite) else stringResource(
+                                        R.string.cd_favorite
+                                    )
                                 )
-                            )
+                            }
                         }
                     }
                 )

@@ -45,6 +45,8 @@ import cc.tomko.outify.ui.screens.settings.DebugScreen
 import cc.tomko.outify.ui.screens.settings.GestureSettingsScreen
 import cc.tomko.outify.ui.screens.settings.InterfaceSettingScreen
 import cc.tomko.outify.ui.screens.settings.MiscSettingsScreen
+import cc.tomko.outify.ui.screens.settings.OfflineStorageScreen
+import cc.tomko.outify.ui.screens.settings.OfflineStorageViewModel
 import cc.tomko.outify.ui.screens.settings.PlaybackSettingScreen
 import cc.tomko.outify.ui.screens.settings.SettingsScreen
 import cc.tomko.outify.ui.viewmodel.HomeViewModel
@@ -298,6 +300,9 @@ fun SharedTransitionScope.NavigationRoot(
                     openPlaybackSettings = {
                         backStack.add(Route.PlaybackSettings)
                     },
+                    openDownloadSettings = {
+                        backStack.add(Route.OfflineStorageSettings)
+                    },
                     openMiscSettings = {
                         backStack.add(Route.MiscSettings)
                     },
@@ -344,6 +349,15 @@ fun SharedTransitionScope.NavigationRoot(
                 val viewModel: PlaybackSettingViewModel = hiltViewModel()
 
                 PlaybackSettingScreen(
+                    viewModel = viewModel,
+                    onNavigateBack = { backStack.popKeepingRoot() },
+                )
+            }
+
+            entry<Route.OfflineStorageSettings> {
+                val viewModel: OfflineStorageViewModel = hiltViewModel()
+
+                OfflineStorageScreen(
                     viewModel = viewModel,
                     onNavigateBack = { backStack.popKeepingRoot() },
                 )

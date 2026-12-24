@@ -78,6 +78,7 @@ import cc.tomko.outify.ui.components.CollapsingHeader
 import cc.tomko.outify.ui.components.ErrorScreen
 import cc.tomko.outify.ui.components.PlaylistDetailSkeleton
 import cc.tomko.outify.ui.components.rememberCollapsingHeaderState
+import cc.tomko.outify.ui.components.rows.CollectionDownloadButton
 import cc.tomko.outify.ui.components.rows.SwipeableTrackRowConfigured
 import cc.tomko.outify.ui.components.user.UserChipAvatar
 import cc.tomko.outify.ui.screens.MaterialSearchBar
@@ -376,6 +377,9 @@ fun SharedTransitionScope.PlaylistScreen(
                                     )
                                 }
                             }
+
+                            CollectionDownloadButton(uris = remember(tracks) { tracks.map { it.uri } })
+
                             FilledIconButton(onClick = { viewModel.toggleSave() }) {
                                 Icon(
                                     imageVector = if (isSaved) Icons.Rounded.Favorite else Icons.Filled.FavoriteBorder,
