@@ -46,8 +46,8 @@ class OfflineDownloadManager @Inject constructor(
     private val mutableStates = MutableStateFlow<Map<String, OfflineDownloadState>>(emptyMap())
     val states: StateFlow<Map<String, OfflineDownloadState>> = mutableStates.asStateFlow()
 
-    private val mutableLimited = MutableStateFlow(false)
-    val limited = mutableLimited.asStateFlow()
+    private val pacer = DownloadPacer()
+    val limited = pacer.limited
 
     private val mutableLikedBatch = MutableStateFlow<List<String>>(emptyList())
     val likedBatch = mutableLikedBatch.asStateFlow()
@@ -83,32 +83,29 @@ class OfflineDownloadManager @Inject constructor(
         if (!claim(uri)) return
         jobs[uri] = scope.launch {
             slots.withPermit {
-                // Skipping waiting the delay when we already have it downloaded
+                // Already saved, no need to wait for a turn
                 if (state(uri).queued && OfflineNative.nativeIsDownloaded(uri)) {
                     publish(uri, OfflineDownloadState(downloaded = true, progress = 1f))
                     return@withPermit
                 }
 
-                var backoff = 30_000L
                 var attempts = 0
                 while (true) {
-                    if (!start(uri)) return@withPermit // cancelled
+                    pacer.awaitTurn() // track stays queued, so it can still be cancelled
+                    if (!start(uri)) return@withPermit
                     transfer(uri)
-                    if (state(uri).error?.contains("audio key") != true) break
+
+                    val result = state(uri)
+                    if (result.downloaded) pacer.succeeded()
+                    if (result.error?.contains("audio key") != true) break
+
+                    pacer.refused()
                     if (++attempts == 3) {
                         stopQueue()
                         break
                     }
                     publish(uri, OfflineDownloadState(downloading = true, queued = true))
-                    mutableLimited.value = true
-                    try {
-                        delay(backoff.milliseconds)
-                    } finally {
-                        mutableLimited.value = false
-                    }
-                    backoff *= 2
                 }
-                delay(500.milliseconds)
             }
         }
     }
@@ -208,7 +205,7 @@ class OfflineDownloadManager @Inject constructor(
     }
 
     private companion object {
-        const val MAX_PARALLEL = 1
+        const val MAX_PARALLEL = 2
     }
 }
 
