@@ -70,7 +70,8 @@ class QueueViewModel @Inject constructor(
             initialValue = false
         )
 
-    val isShuffling: StateFlow<Boolean> = settingsRepository.shuffleEnabled
+    val isShuffling: StateFlow<Boolean> = playbackStateHolder.state
+        .map { it.shuffleEnabled }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
@@ -110,12 +111,12 @@ class QueueViewModel @Inject constructor(
     private var nextLoadJob: Job? = null
 
     fun toggleShuffle() {
-        val newValue = !isShuffling.value
+        val newValue = !playbackStateHolder.state.value.shuffleEnabled
 
         viewModelScope.launch {
-            settingsRepository.setShuffle(newValue)
             spirc.shuffle(newValue)
-            loadQueue(currentAudio.value)
+            // Local shuffle reorders the native queue; the remote queue comes from Connect state.
+            if (playbackStateHolder.localPlaybackAllowed) loadQueue(currentAudio.value)
         }
     }
 

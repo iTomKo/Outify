@@ -50,6 +50,28 @@ class PlaybackStateHolder @Inject constructor() {
     private val mutex = Mutex()
     private val localGeneration = java.util.concurrent.atomic.AtomicLong()
 
+    private data class PendingRemoteOption<T>(
+        val value: T,
+        val token: Long,
+        val target: ConnectTarget,
+        val createdAtMs: Long,
+    )
+
+    private val remoteOptionLock = Any()
+    private val remoteOptionTokens = java.util.concurrent.atomic.AtomicLong()
+    private var pendingRemoteShuffle: PendingRemoteOption<Boolean>? = null
+    private var pendingRemoteRepeat: PendingRemoteOption<RepeatMode>? = null
+    private var pendingRemotePlaying: PendingRemoteOption<Boolean>? = null
+    private var remoteShuffle = false
+    private var remoteRepeatMode = RepeatMode.NONE
+    private var remotePlaying = false
+    private var lastRemoteSnapshotAtMs = 0L
+
+    private companion object {
+        /** How long an optimistic toggle survives without confirmation or failure. */
+        const val REMOTE_OPTION_TIMEOUT_MS = 5_000L
+    }
+
     /** Wall-clock time of the latest native buffer transition, for snapshot freshness. */
     @Volatile
     private var lastBufferEventAtMs = 0L
@@ -66,7 +88,184 @@ class PlaybackStateHolder @Inject constructor() {
         _state.update { if (it.owner == PlaybackOwner.LOCAL) transform(it) else it }
     }
 
+    private fun clearRemoteOptions() {
+        pendingRemoteShuffle = null
+        pendingRemoteRepeat = null
+        pendingRemotePlaying = null
+        remoteShuffle = false
+        remoteRepeatMode = RepeatMode.NONE
+        remotePlaying = false
+        lastRemoteSnapshotAtMs = 0L
+    }
+
+    private data class ResolvedRemoteOptions(
+        val shuffle: Boolean,
+        val repeatMode: RepeatMode,
+        val playing: Boolean,
+    )
+
+    private fun <T> PendingRemoteOption<T>.resolve(
+        authoritative: T,
+        snapshotTarget: ConnectTarget,
+        snapshotAtMs: Long,
+        clear: () -> Unit,
+    ): T = when {
+        target != snapshotTarget -> {
+            clear()
+            authoritative
+        }
+        value == authoritative -> {
+            clear()
+            authoritative
+        }
+        snapshotAtMs >= createdAtMs + REMOTE_OPTION_TIMEOUT_MS -> {
+            clear()
+            authoritative
+        }
+        else -> value
+    }
+
+    private fun resolveRemoteOptions(snapshot: ConnectPlayback): ResolvedRemoteOptions {
+        val snapshotShuffle = snapshot.shuffle
+        val snapshotRepeat = RepeatMode.fromSettings(snapshot.repeatContext, snapshot.repeatTrack)
+        val snapshotPlaying = snapshot.playing
+        remoteShuffle = snapshotShuffle
+        remoteRepeatMode = snapshotRepeat
+        remotePlaying = snapshotPlaying
+        lastRemoteSnapshotAtMs = snapshot.sampledAtMs
+        val shuffle = pendingRemoteShuffle?.resolve(
+            snapshotShuffle,
+            snapshot.target,
+            snapshot.sampledAtMs,
+        ) { pendingRemoteShuffle = null } ?: snapshotShuffle
+        val repeat = pendingRemoteRepeat?.resolve(
+            snapshotRepeat,
+            snapshot.target,
+            snapshot.sampledAtMs,
+        ) { pendingRemoteRepeat = null } ?: snapshotRepeat
+        val playing = pendingRemotePlaying?.resolve(
+            snapshotPlaying,
+            snapshot.target,
+            snapshot.sampledAtMs,
+        ) { pendingRemotePlaying = null } ?: snapshotPlaying
+        return ResolvedRemoteOptions(shuffle, repeat, playing)
+    }
+
+    /**
+     * Applies a remote shuffle toggle immediately; the Connect snapshot confirms it or a
+     * failed command rolls it back. Returns null when playback is not remote.
+     */
+    fun optimisticRemoteShuffle(enabled: Boolean): Long? = synchronized(remoteOptionLock) {
+        val current = _state.value
+        val target = current.remoteTarget
+        if (current.owner != PlaybackOwner.REMOTE || target == null) return@synchronized null
+        val token = remoteOptionTokens.incrementAndGet()
+        pendingRemoteShuffle = PendingRemoteOption(
+            value = enabled,
+            token = token,
+            target = target,
+            createdAtMs = lastRemoteSnapshotAtMs,
+        )
+        _state.update { state ->
+            if (state.owner == PlaybackOwner.REMOTE && state.remoteTarget == target)
+                state.copy(shuffleEnabled = enabled)
+            else state
+        }
+        token
+    }
+
+    fun rollbackRemoteShuffle(token: Long) {
+        synchronized(remoteOptionLock) {
+            val pending = pendingRemoteShuffle ?: return
+            if (pending.token != token) return
+            pendingRemoteShuffle = null
+            _state.update { state ->
+                if (state.owner == PlaybackOwner.REMOTE && state.remoteTarget == pending.target)
+                    state.copy(shuffleEnabled = remoteShuffle)
+                else state
+            }
+        }
+    }
+
+    fun optimisticRemoteRepeat(mode: RepeatMode): Long? = synchronized(remoteOptionLock) {
+        val current = _state.value
+        val target = current.remoteTarget
+        if (current.owner != PlaybackOwner.REMOTE || target == null) return@synchronized null
+        val token = remoteOptionTokens.incrementAndGet()
+        pendingRemoteRepeat = PendingRemoteOption(
+            value = mode,
+            token = token,
+            target = target,
+            createdAtMs = lastRemoteSnapshotAtMs,
+        )
+        _state.update { state ->
+            if (state.owner == PlaybackOwner.REMOTE && state.remoteTarget == target)
+                state.copy(repeatMode = mode)
+            else state
+        }
+        token
+    }
+
+    fun rollbackRemoteRepeat(token: Long) {
+        synchronized(remoteOptionLock) {
+            val pending = pendingRemoteRepeat ?: return
+            if (pending.token != token) return
+            pendingRemoteRepeat = null
+            _state.update { state ->
+                if (state.owner == PlaybackOwner.REMOTE && state.remoteTarget == pending.target)
+                    state.copy(repeatMode = remoteRepeatMode)
+                else state
+            }
+        }
+    }
+
+    /**
+     * Applies a remote play/pause toggle immediately; the Connect snapshot confirms it or a
+     * failed command rolls it back. Returns null when playback is not remote.
+     */
+    fun optimisticRemotePlaying(playing: Boolean): Long? = synchronized(remoteOptionLock) {
+        val current = _state.value
+        val target = current.remoteTarget
+        if (current.owner != PlaybackOwner.REMOTE || target == null) return@synchronized null
+        val token = remoteOptionTokens.incrementAndGet()
+        pendingRemotePlaying = PendingRemoteOption(
+            value = playing,
+            token = token,
+            target = target,
+            createdAtMs = lastRemoteSnapshotAtMs,
+        )
+        _state.update { state ->
+            if (state.owner == PlaybackOwner.REMOTE && state.remoteTarget == target) {
+                val now = System.currentTimeMillis()
+                val position = if (playing) {
+                    state.position.copy(lastSync = now)
+                } else {
+                    state.position.copy(
+                        active = computePosition(state),
+                        lastSync = now,
+                    )
+                }
+                state.copy(isPlaying = playing, position = position)
+            } else state
+        }
+        token
+    }
+
+    fun rollbackRemotePlaying(token: Long) {
+        synchronized(remoteOptionLock) {
+            val pending = pendingRemotePlaying ?: return
+            if (pending.token != token) return
+            pendingRemotePlaying = null
+            _state.update { state ->
+                if (state.owner == PlaybackOwner.REMOTE && state.remoteTarget == pending.target)
+                    state.copy(isPlaying = remotePlaying)
+                else state
+            }
+        }
+    }
+
     fun connectUnavailable() {
+        synchronized(remoteOptionLock) { clearRemoteOptions() }
         _state.update { PlaybackState() }
         _position.value = Duration.ZERO
     }
@@ -76,6 +275,7 @@ class PlaybackStateHolder @Inject constructor() {
         if (snapshot.uri.isNotBlank() && previousUri != snapshot.uri) restorePlayer()
 
         if (snapshot.isLocal) {
+            synchronized(remoteOptionLock) { clearRemoteOptions() }
             _state.update { old ->
                 // Decoder metadata wins; an unresolved snapshot placeholder must still advance
                 // when a track selected during a handoff reaches the local player.
@@ -112,29 +312,32 @@ class PlaybackStateHolder @Inject constructor() {
             connectUnavailable()
             return
         }
-        _state.update { old ->
-            val audio = old.currentAudio?.takeIf {
-                old.remoteTarget?.metadataScope() == snapshot.target.metadataScope() && it.uri == snapshot.uri
-            } ?: placeholder(snapshot)
-            PlaybackState(
-                owner = PlaybackOwner.REMOTE,
-                remoteTarget = snapshot.target,
-                deviceName = snapshot.deviceName,
-                currentAudio = audio,
-                isPlaying = snapshot.playing,
-                isBuffering = snapshot.buffering,
-                state = if (snapshot.buffering) PlayState.BUFFERING else PlayState.READY,
-                position = cc.tomko.outify.playback.model.PositionInfo(
-                    snapshot.positionMs.toDuration(DurationUnit.MILLISECONDS),
-                    snapshot.durationMs.toDuration(DurationUnit.MILLISECONDS), snapshot.sampledAtMs
-                ),
-                playbackSpeed = snapshot.speed.toFloat(),
-                volume = snapshot.volume ?: 0,
-                shuffleEnabled = snapshot.shuffle,
-                repeatMode = RepeatMode.fromSettings(snapshot.repeatContext, snapshot.repeatTrack),
-            )
+        synchronized(remoteOptionLock) {
+            val resolved = resolveRemoteOptions(snapshot)
+            _state.update { old ->
+                val audio = old.currentAudio?.takeIf {
+                    old.remoteTarget?.metadataScope() == snapshot.target.metadataScope() && it.uri == snapshot.uri
+                } ?: placeholder(snapshot)
+                PlaybackState(
+                    owner = PlaybackOwner.REMOTE,
+                    remoteTarget = snapshot.target,
+                    deviceName = snapshot.deviceName,
+                    currentAudio = audio,
+                    isPlaying = resolved.playing,
+                    isBuffering = snapshot.buffering,
+                    state = if (snapshot.buffering) PlayState.BUFFERING else PlayState.READY,
+                    position = PositionInfo(
+                        snapshot.positionMs.toDuration(DurationUnit.MILLISECONDS),
+                        snapshot.durationMs.toDuration(DurationUnit.MILLISECONDS), snapshot.sampledAtMs
+                    ),
+                    playbackSpeed = snapshot.speed.toFloat(),
+                    volume = snapshot.volume ?: 0,
+                    shuffleEnabled = resolved.shuffle,
+                    repeatMode = resolved.repeatMode,
+                )
+            }
+            _position.value = snapshot.positionMs.toDuration(DurationUnit.MILLISECONDS)
         }
-        _position.value = snapshot.positionMs.toDuration(DurationUnit.MILLISECONDS)
     }
 
     private fun placeholder(snapshot: ConnectPlayback): PlayableAudio? =
@@ -280,14 +483,17 @@ class PlaybackStateHolder @Inject constructor() {
 
 
     fun setActiveDevice(active: Boolean) {
-        _state.update {
-            if (active && it.owner != PlaybackOwner.LOCAL) PlaybackState(
-                owner = PlaybackOwner.LOCAL,
-                isActiveDevice = true, localGeneration = localGeneration.incrementAndGet()
-            )
-            else if (active) it.copy(isActiveDevice = true)
-            else if (it.owner == PlaybackOwner.LOCAL) PlaybackState()
-            else it
+        synchronized(remoteOptionLock) {
+            if (active && _state.value.owner != PlaybackOwner.LOCAL) clearRemoteOptions()
+            _state.update {
+                if (active && it.owner != PlaybackOwner.LOCAL) PlaybackState(
+                    owner = PlaybackOwner.LOCAL,
+                    isActiveDevice = true, localGeneration = localGeneration.incrementAndGet()
+                )
+                else if (active) it.copy(isActiveDevice = true)
+                else if (it.owner == PlaybackOwner.LOCAL) PlaybackState()
+                else it
+            }
         }
     }
 
@@ -300,6 +506,7 @@ class PlaybackStateHolder @Inject constructor() {
     }
 
     fun reset() {
+        synchronized(remoteOptionLock) { clearRemoteOptions() }
         _state.update { PlaybackState() }
     }
 

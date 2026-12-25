@@ -20,9 +20,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.C.AUDIO_CONTENT_TYPE_MUSIC
 import androidx.media3.common.PlaybackException
-import androidx.media3.common.Player.REPEAT_MODE_ALL
 import androidx.media3.common.Player.REPEAT_MODE_OFF
-import androidx.media3.common.Player.REPEAT_MODE_ONE
 import androidx.media3.common.Player.STATE_IDLE
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.CommandButton
@@ -57,7 +55,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -332,27 +329,17 @@ class PlaybackService : MediaLibraryService(),
     }
 
     private fun toggleRepeatMode() {
-        if (!playbackStateHolder.localPlaybackAllowed) return
-        val state = playbackStateHolder.state.value
-        val repeatMode = state.repeatMode.next()
-
-        player.repeatMode = repeatMode.toMediaRepeatMode()
-
-        scope.launch {
-            settings.setRepeatMode(repeatMode.repeat, repeatMode.repeatTrack)
-            playbackStateHolder.setRepeatMode(repeatMode)
-            spirc.repeat(repeatMode.repeat, repeatMode.repeatTrack)
-        }
+        val repeatMode = playbackStateHolder.state.value.repeatMode.next()
+        spirc.repeat(repeatMode.repeat, repeatMode.repeatTrack)
     }
 
     private fun toggleShuffle() {
-        if (!playbackStateHolder.localPlaybackAllowed) return
         scope.launch {
-            // Read after the preceding toggle was saved, so rapid taps alternate
-            // instead of both applying the same stale notification snapshot.
+            // Flip the current state so rapid taps alternate instead of both
+            // applying the same stale notification snapshot.
             shuffleMutex.withLock {
-                val enabled = !settings.shuffleEnabled.first()
-                settings.setShuffle(enabled)
+                val enabled = !playbackStateHolder.state.value.shuffleEnabled
+                shuffleEnabled = enabled
                 spirc.shuffle(enabled)
             }
         }
@@ -377,7 +364,7 @@ class PlaybackService : MediaLibraryService(),
             val buttons = listOf(
                 shuffleNotificationButton(
                     enabled = shuffle,
-                    hasAudio = hasAudio && playbackStateHolder.localPlaybackAllowed,
+                    hasAudio = hasAudio && spirc.canToggleShuffle(),
                     displayName = getString(if (shuffle) R.string.shuffle_turn_off else R.string.shuffle_turn_on),
                 ),
                 CommandButton.Builder(
@@ -404,22 +391,15 @@ class PlaybackService : MediaLibraryService(),
                 )
                     .setDisplayName(
                         getString(
-                            when (player.repeatMode) {
-                                REPEAT_MODE_OFF -> R.string.repeat_mode_off
-                                REPEAT_MODE_ONE -> R.string.repeat_mode_one
-                                REPEAT_MODE_ALL -> R.string.repeat_mode_all
-                                else -> {
-                                    Log.w(
-                                        TAG,
-                                        "Unknown repeat mode for display name: ${player.repeatMode}"
-                                    )
-                                    R.string.repeat_mode_off
-                                }
+                            when (repeatMode) {
+                                RepeatMode.NONE -> R.string.repeat_mode_off
+                                RepeatMode.ONE -> R.string.repeat_mode_one
+                                RepeatMode.ALL -> R.string.repeat_mode_all
                             }
                         )
                     )
                     .setSessionCommand(MediaSessionConstants.CommandToggleRepeatMode)
-                    .setEnabled(hasAudio && playbackStateHolder.localPlaybackAllowed)
+                    .setEnabled(hasAudio && spirc.canToggleRepeat())
                     .build(),
             )
             session.setMediaButtonPreferences(buttons)

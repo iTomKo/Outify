@@ -44,6 +44,10 @@ data class ConnectPlayback(
 ) {
     val isLocal: Boolean get() = target.deviceId.isNotBlank() && target.deviceId == localDeviceId
     val isRemote: Boolean get() = target.deviceId.isNotBlank() && !isLocal
+
+    val canShuffle: Boolean get() = ConnectAction.SET_SHUFFLING_CONTEXT in allowed
+    val canRepeat: Boolean get() = ConnectAction.SET_REPEATING_CONTEXT in allowed &&
+            ConnectAction.SET_REPEATING_TRACK in allowed
 }
 
 @Serializable
@@ -52,6 +56,15 @@ data class ConnectPlay(
     val trackUri: String? = null,
     val shuffle: Boolean? = null
 )
+
+object ConnectAction {
+    const val SET_SHUFFLING_CONTEXT = "set_shuffling_context"
+    const val SET_REPEATING_CONTEXT = "set_repeating_context"
+    const val SET_REPEATING_TRACK = "set_repeating_track"
+
+    fun isOption(action: String): Boolean = action == SET_SHUFFLING_CONTEXT ||
+            action == SET_REPEATING_CONTEXT || action == SET_REPEATING_TRACK
+}
 
 @Serializable
 data class ConnectCommand(
@@ -89,6 +102,7 @@ fun remoteCommand(
     if (action == "play") return null // Requires a validated context, not a transport-only command.
     if (action == "volume" && (value == null || value !in 0L..65535L)) return null
     if (action == "seek_to" && (value == null || value !in 0L..snapshot.durationMs)) return null
+    if (ConnectAction.isOption(action) && value != 0L && value != 1L) return null
     return ConnectCommand(snapshot.target, action, value)
 }
 

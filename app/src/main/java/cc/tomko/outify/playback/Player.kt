@@ -433,13 +433,11 @@ class Player @Inject constructor(
         return Futures.immediateVoidFuture()
     }
 
-    // TODO: Handle repeat mode
     override fun handleSetRepeatMode(repeatMode: Int): ListenableFuture<*> {
-//        spirc.setRepeatMode(when (repeatMode) {
-//            Player.REPEAT_MODE_ONE -> RepeatMode.ONE
-//            Player.REPEAT_MODE_ALL -> RepeatMode.ALL
-//            else -> RepeatMode.NONE
-//        })
+        val mode = RepeatMode.fromMediaRepeatMode(repeatMode)
+        scope.launch(Dispatchers.IO) {
+            spirc.repeat(mode.repeat, mode.repeatTrack)
+        }
         return Futures.immediateVoidFuture()
     }
 
@@ -493,6 +491,8 @@ class Player @Inject constructor(
                     if ("skip_prev" in allowed) {
                         add(COMMAND_SEEK_TO_PREVIOUS); add(COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
                     }
+                    if (spirc.canToggleShuffle()) add(COMMAND_SET_SHUFFLE_MODE)
+                    if (spirc.canToggleRepeat()) add(COMMAND_SET_REPEAT_MODE)
                 }.build()
         }
         val builder = Player.Commands.Builder()

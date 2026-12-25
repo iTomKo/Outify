@@ -110,7 +110,7 @@ class ConnectPlaybackMonitor @Inject constructor(
         remoteCommand(snapshot.value, action, value)
 
     /** true means queued, not confirmed. Dealer state remains authoritative. No retries. */
-    fun submit(command: ConnectCommand): Boolean {
+    fun submit(command: ConnectCommand, onFailure: (() -> Unit)? = null): Boolean {
         val current = snapshot.value ?: return false
         val validCommand = if (command.action == "play") {
             command.play != null && playbackLoadRoute(current, command.play) is PlaybackRoute.Remote
@@ -136,6 +136,7 @@ class ConnectPlaybackMonitor @Inject constructor(
             } catch (error: Exception) {
                 // A failure can follow delivery. Never retry Next or fall back to local Play.
                 if (snapshot.value?.target == command.target) _error.value = error.message
+                onFailure?.invoke()
             }
         }
         return true

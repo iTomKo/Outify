@@ -27,7 +27,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -138,23 +137,13 @@ class PlayerViewModel @Inject constructor(
                 }
 
                 PlayerAction.RepeatToggle -> {
-                    if (!playbackStateHolder.localPlaybackAllowed) return@launch
-                    val current = settingsRepository.repeatMode.first()
-                    val next = current.next()
-                    viewModelScope.launch {
-                        settingsRepository.setRepeat(next.repeat)
-                        settingsRepository.setRepeatTrack(next.repeatTrack)
-                        spirc.repeat(next.repeat, next.repeatTrack)
-                    }
+                    val next = playbackStateHolder.state.value.repeatMode.next()
+                    spirc.repeat(next.repeat, next.repeatTrack)
                 }
 
                 PlayerAction.ShuffleToggle -> {
-                    if (!playbackStateHolder.localPlaybackAllowed) return@launch
-                    val newValue = !isShuffling.value
-                    viewModelScope.launch {
-                        settingsRepository.setShuffle(newValue)
-                        spirc.shuffle(newValue)
-                    }
+                    val newValue = !playbackStateHolder.state.value.shuffleEnabled
+                    spirc.shuffle(newValue)
                 }
             }
         }

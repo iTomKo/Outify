@@ -33,5 +33,12 @@ enum class RepeatMode(
                 repeat -> ALL
                 else -> NONE
             }
+
+        fun fromMediaRepeatMode(mode: Int): RepeatMode =
+            when (mode) {
+                REPEAT_MODE_ONE -> ONE
+                REPEAT_MODE_ALL -> ALL
+                else -> NONE
+            }
     }
 }

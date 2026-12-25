@@ -75,6 +75,13 @@ fn track_key(roster: &ConnectDevices) -> String {
         .unwrap_or_default()
 }
 
+fn is_set_action(action: &str) -> bool {
+    matches!(
+        action,
+        "set_shuffling_context" | "set_repeating_context" | "set_repeating_track"
+    )
+}
+
 fn allowed(roster: &ConnectDevices, action: &str) -> bool {
     let Some(info) = roster.devices.get(&roster.active_device_id) else {
         return false;
@@ -118,6 +125,9 @@ fn allowed(roster: &ConnectDevices, action: &str) -> bool {
                 }
                 continue;
             }
+            "set_shuffling_context" => &r.disallow_toggling_shuffle_reasons,
+            "set_repeating_context" => &r.disallow_toggling_repeat_context_reasons,
+            "set_repeating_track" => &r.disallow_toggling_repeat_track_reasons,
             _ => return false,
         };
         if !reasons.is_empty() {
@@ -191,6 +201,9 @@ pub fn snapshot(
             "skip_prev",
             "seek_to",
             "volume",
+            "set_shuffling_context",
+            "set_repeating_context",
+            "set_repeating_track",
         ]
         .into_iter()
         .filter(|a| allowed(roster, a))
@@ -286,6 +299,9 @@ pub fn validate(roster: &ConnectDevices, command: &Command, local: &str) -> Resu
     if command.action == "volume" && !command.value.is_some_and(|v| (0..=65535).contains(&v)) {
         return Err(Error::invalid_argument("Invalid volume"));
     }
+    if is_set_action(&command.action) && !command.value.is_some_and(|v| v == 0 || v == 1) {
+        return Err(Error::invalid_argument("Invalid option value"));
+    }
     Ok(())
 }
 
@@ -377,6 +393,9 @@ pub fn wire(command: &Command, local: &str) -> Result<(http::Method, String, Vec
         };
         if command.action == "seek_to" {
             payload["value"] = serde_json::json!(command.value);
+        } else if is_set_action(&command.action) {
+            payload["value"] = serde_json::json!(command.value == Some(1));
+            payload["logging_params"] = serde_json::json!({});
         }
         (
             http::Method::POST,
@@ -594,6 +613,126 @@ mod tests {
             serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
             serde_json::json!({"volume":65535})
         );
+    }
+
+    fn option_command(action: &str, value: Option<i64>) -> (ConnectDevices, Command) {
+        let (roster, mut command) = fixture();
+        command.action = action.into();
+        command.value = value;
+        (roster, command)
+    }
+
+    fn allowed_actions(roster: &ConnectDevices) -> Vec<&'static str> {
+        snapshot(
+            roster,
+            "local".into(),
+            CollectionSession {
+                account_id: "account".into(),
+                session_id: "login".into(),
+            },
+            7,
+            10000,
+            0,
+        )
+        .allowed
+    }
+
+    #[test]
+    fn shuffle_and_repeat_are_allowed_and_respect_toggling_restrictions() {
+        let (mut roster, _) = fixture();
+        let all = allowed_actions(&roster);
+        for action in [
+            "set_shuffling_context",
+            "set_repeating_context",
+            "set_repeating_track",
+        ] {
+            assert!(all.contains(&action), "{action}");
+        }
+
+        let restrictions = roster
+            .player_state
+            .as_mut()
+            .unwrap()
+            .restrictions
+            .mut_or_insert_default();
+        restrictions
+            .disallow_toggling_shuffle_reasons
+            .push("autoplay".into());
+        let restricted = allowed_actions(&roster);
+        assert!(!restricted.contains(&"set_shuffling_context"));
+        assert!(restricted.contains(&"set_repeating_context"));
+        assert!(restricted.contains(&"set_repeating_track"));
+
+        let restrictions = roster
+            .player_state
+            .as_mut()
+            .unwrap()
+            .context_restrictions
+            .mut_or_insert_default();
+        restrictions
+            .disallow_toggling_repeat_context_reasons
+            .push("autoplay".into());
+        let restricted = allowed_actions(&roster);
+        assert!(!restricted.contains(&"set_repeating_context"));
+        assert!(restricted.contains(&"set_repeating_track"));
+
+        roster
+            .player_state
+            .as_mut()
+            .unwrap()
+            .restrictions
+            .mut_or_insert_default()
+            .disallow_toggling_repeat_track_reasons
+            .push("autoplay".into());
+        let restricted = allowed_actions(&roster);
+        assert!(!restricted.contains(&"set_repeating_track"));
+    }
+
+    #[test]
+    fn shuffle_and_repeat_wire_as_connect_set_value_commands() {
+        for (action, enabled) in [
+            ("set_shuffling_context", true),
+            ("set_repeating_context", true),
+            ("set_repeating_track", true),
+            ("set_shuffling_context", false),
+            ("set_repeating_context", false),
+            ("set_repeating_track", false),
+        ] {
+            let (roster, command) = option_command(action, Some(i64::from(enabled)));
+            assert!(validate(&roster, &command, "local").is_ok());
+            let (method, endpoint, body) = wire(&command, "local").unwrap();
+            assert_eq!(method, http::Method::POST);
+            assert_eq!(
+                endpoint,
+                "/connect-state/v1/player/command/from/local/to/speaker"
+            );
+            let payload: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            assert_eq!(payload["command"]["endpoint"], action);
+            assert_eq!(payload["command"]["value"], enabled);
+            // Validate against the receiver's actual command codec.
+            let decoded: librespot_core::dealer::protocol::Command =
+                serde_json::from_value(payload["command"].clone()).unwrap();
+            match decoded {
+                librespot_core::dealer::protocol::Command::SetShufflingContext(c) => {
+                    assert_eq!(action, "set_shuffling_context");
+                    assert_eq!(c.value, enabled);
+                }
+                librespot_core::dealer::protocol::Command::SetRepeatingContext(c) => {
+                    assert_eq!(action, "set_repeating_context");
+                    assert_eq!(c.value, enabled);
+                }
+                librespot_core::dealer::protocol::Command::SetRepeatingTrack(c) => {
+                    assert_eq!(action, "set_repeating_track");
+                    assert_eq!(c.value, enabled);
+                }
+                other => panic!("unexpected command: {other}"),
+            }
+        }
+
+        for invalid in [None, Some(-1), Some(2)] {
+            let (roster, command) = option_command("set_shuffling_context", invalid);
+            assert!(validate(&roster, &command, "local").is_err());
+        }
     }
 
     fn play_command(

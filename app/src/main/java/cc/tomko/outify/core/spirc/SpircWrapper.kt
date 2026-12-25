@@ -8,6 +8,7 @@ import androidx.core.content.ContextCompat
 import androidx.media3.common.util.UnstableApi
 import cc.tomko.outify.core.RadioResult
 import cc.tomko.outify.core.SpClient
+import cc.tomko.outify.core.connect.ConnectAction
 import cc.tomko.outify.core.connect.ConnectCommand
 import cc.tomko.outify.core.connect.ConnectPlay
 import cc.tomko.outify.core.connect.ConnectPlaybackMonitor
@@ -19,6 +20,7 @@ import cc.tomko.outify.core.model.OutifyUri
 import cc.tomko.outify.data.repository.SavedQueueRepository
 import cc.tomko.outify.data.repository.SettingsRepository
 import cc.tomko.outify.playback.PlaybackStateHolder
+import cc.tomko.outify.playback.model.RepeatMode
 import cc.tomko.outify.services.PlaybackService
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -108,6 +110,27 @@ class SpircWrapper @Inject constructor(
             is PlaybackRoute.Remote -> {
                 if (route.command.target != playbackStateHolder.state.value.remoteTarget) false
                 else connectPlayback.submit(route.command)
+            }
+        }
+    }
+
+    /** Routes play/pause optimistically and restores the confirmed state if delivery fails. */
+    private fun routeRemotePlaying(action: String, playing: Boolean): Boolean? {
+        return when (val route = playbackRoute(
+            playbackStateHolder.localPlaybackAllowed,
+            connectPlayback.snapshot.value, action
+        )) {
+            PlaybackRoute.Local -> null
+            PlaybackRoute.Unavailable -> false
+            is PlaybackRoute.Remote -> {
+                val token = playbackStateHolder.optimisticRemotePlaying(playing) ?: return false
+                val rollback = { playbackStateHolder.rollbackRemotePlaying(token) }
+                if (route.command.target != playbackStateHolder.state.value.remoteTarget
+                    || !connectPlayback.submit(route.command, onFailure = rollback)
+                ) {
+                    rollback()
+                    false
+                } else true
             }
         }
     }
@@ -293,7 +316,22 @@ class SpircWrapper @Inject constructor(
      * @return <code>true</code> if success
      */
     override fun shuffle(enabled: Boolean): Boolean {
-        if (!playbackStateHolder.localPlaybackAllowed) return false
+        if (!playbackStateHolder.localPlaybackAllowed) {
+            val token = playbackStateHolder.optimisticRemoteShuffle(enabled) ?: return false
+            val rollback = { playbackStateHolder.rollbackRemoteShuffle(token) }
+            val command = connectPlayback.capture(
+                ConnectAction.SET_SHUFFLING_CONTEXT,
+                if (enabled) 1L else 0L
+            )
+            if (command == null
+                || command.target != playbackStateHolder.state.value.remoteTarget
+                || !connectPlayback.submit(command, onFailure = rollback)
+            ) {
+                rollback()
+                return false
+            }
+            return true
+        }
         scope.launch {
             savedQueueRepository.setActiveQueueId(null)
             settingsRepository.setShuffle(enabled)
@@ -310,7 +348,36 @@ class SpircWrapper @Inject constructor(
      * @return <code>true</code> if success
      */
     override fun repeat(repeat: Boolean, repeatTrack: Boolean): Boolean {
-        if (!playbackStateHolder.localPlaybackAllowed) return false
+        if (!playbackStateHolder.localPlaybackAllowed) {
+            val mode = RepeatMode.fromSettings(repeat, repeatTrack)
+            val token = playbackStateHolder.optimisticRemoteRepeat(mode) ?: return false
+            val rollback = { playbackStateHolder.rollbackRemoteRepeat(token) }
+            // Validate both options before sending so a restricted option never
+            // leaves the remote device with a half-applied repeat mode.
+            val context = connectPlayback.capture(
+                ConnectAction.SET_REPEATING_CONTEXT,
+                if (repeat) 1L else 0L
+            )
+            val track = connectPlayback.capture(
+                ConnectAction.SET_REPEATING_TRACK,
+                if (repeatTrack) 1L else 0L
+            )
+            if (context == null || track == null
+                || context.target != playbackStateHolder.state.value.remoteTarget
+            ) {
+                rollback()
+                return false
+            }
+            if (!connectPlayback.submit(context, onFailure = rollback)) {
+                rollback()
+                return false
+            }
+            if (!connectPlayback.submit(track, onFailure = rollback)) {
+                rollback()
+                return false
+            }
+            return true
+        }
         scope.launch {
             settingsRepository.setRepeatMode(repeat, repeatTrack)
         }
@@ -318,6 +385,14 @@ class SpircWrapper @Inject constructor(
         if (!requireReady("repeat")) return false
         return Spirc.repeat(repeat, repeatTrack)
     }
+
+    fun canToggleShuffle(): Boolean =
+        playbackStateHolder.localPlaybackAllowed ||
+                connectPlayback.snapshot.value?.canShuffle == true
+
+    fun canToggleRepeat(): Boolean =
+        playbackStateHolder.localPlaybackAllowed ||
+                connectPlayback.snapshot.value?.canRepeat == true
 
     /**
      * Loads the context URI and starts playing randomly within it
@@ -454,7 +529,7 @@ class SpircWrapper @Inject constructor(
     @Synchronized
     override fun playerPlay(): Boolean {
         if (!requireReady("playerPlay")) return false
-        routeRemote("resume")?.let { return it }
+        routeRemotePlaying("resume", true)?.let { return it }
 
         playByUser()
         startForegroundPlaybackService()
@@ -468,7 +543,7 @@ class SpircWrapper @Inject constructor(
      */
     @Synchronized
     override fun playerPause(): Boolean {
-        routeRemote("pause")?.let { return it }
+        routeRemotePlaying("pause", false)?.let { return it }
         // Record intent even during a rebuild, before a delayed Playing event can arrive.
         playbackStateHolder.playbackIntent.pauseByUser()
         Spirc.setPlaybackPaused(true)
