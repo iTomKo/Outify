@@ -106,15 +106,25 @@ class ConnectPlaybackMonitor @Inject constructor(
         holder.connectUnavailable()
     }
 
-    fun capture(action: String, value: Long? = null): ConnectCommand? =
-        remoteCommand(snapshot.value, action, value)
+    fun capture(
+        action: String,
+        value: Long? = null,
+        track: ConnectProvidedTrack? = null,
+        queue: ConnectQueue? = null,
+    ): ConnectCommand? = remoteCommand(snapshot.value, action, value, track, queue)
 
     /** true means queued, not confirmed. Dealer state remains authoritative. No retries. */
     fun submit(command: ConnectCommand, onFailure: (() -> Unit)? = null): Boolean {
         val current = snapshot.value ?: return false
         val validCommand = if (command.action == "play") {
             command.play != null && playbackLoadRoute(current, command.play) is PlaybackRoute.Remote
-        } else remoteCommand(current, command.action, command.value) != null
+        } else remoteCommand(
+            current,
+            command.action,
+            command.value,
+            command.track,
+            command.queue,
+        ) != null
         if (current.target != command.target || !current.isRemote
             || sessions.current.value?.session != command.target.session
             || !validCommand

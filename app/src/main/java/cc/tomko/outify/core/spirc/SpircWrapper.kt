@@ -12,11 +12,15 @@ import cc.tomko.outify.core.connect.ConnectAction
 import cc.tomko.outify.core.connect.ConnectCommand
 import cc.tomko.outify.core.connect.ConnectPlay
 import cc.tomko.outify.core.connect.ConnectPlaybackMonitor
+import cc.tomko.outify.core.connect.ConnectQueue
 import cc.tomko.outify.core.connect.PlaybackRoute
 import cc.tomko.outify.core.connect.dispatchPlaybackLoad
 import cc.tomko.outify.core.connect.playbackRoute
+import cc.tomko.outify.core.connect.queuedConnectTrack
+import cc.tomko.outify.core.connect.toConnectProvidedTrack
 import cc.tomko.outify.core.model.DevicesResponse
 import cc.tomko.outify.core.model.OutifyUri
+import cc.tomko.outify.data.metadata.Metadata
 import cc.tomko.outify.data.repository.SavedQueueRepository
 import cc.tomko.outify.data.repository.SettingsRepository
 import cc.tomko.outify.playback.PlaybackStateHolder
@@ -48,7 +52,12 @@ private const val TAG = "SpircWrapper"
 @Serializable
 data class QueueTrackDto(
     val uri: String,
-    @SerialName("is_queue") val isQueue: Boolean
+    @SerialName("is_queue") val isQueue: Boolean,
+    val uid: String = "",
+    val provider: String = "",
+    val metadata: Map<String, String> = emptyMap(),
+    @SerialName("album_uri") val albumUri: String = "",
+    @SerialName("artist_uri") val artistUri: String = "",
 )
 
 @Singleton
@@ -56,6 +65,7 @@ class SpircWrapper @Inject constructor(
     @ApplicationContext val context: Context,
     private val playbackStateHolder: PlaybackStateHolder,
     private val spClient: SpClient,
+    private val metadata: Metadata,
     private val settingsRepository: SettingsRepository,
     private val savedQueueRepository: SavedQueueRepository,
     private val json: Json,
@@ -139,6 +149,41 @@ class SpircWrapper @Inject constructor(
         connectPlayback.capture("volume", volume.toLong())
 
     fun submitRemote(command: ConnectCommand): Boolean = connectPlayback.submit(command)
+
+    private fun submitRemoteQueue(command: ConnectCommand?): Boolean {
+        if (command == null) return false
+        if (command.target != playbackStateHolder.state.value.remoteTarget) return false
+        return connectPlayback.submit(command)
+    }
+
+    private suspend fun resolveQueueTrackUris(rawUri: String?): List<String>? {
+        val uri = rawUri?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val uris = try {
+            withContext(Dispatchers.IO) {
+                when {
+                    uri.startsWith("spotify:track:") || uri.startsWith("spotify:episode:") ->
+                        listOf(uri)
+                    uri.startsWith("spotify:album:") ->
+                        metadata.getAlbumMetadata(uri)?.tracks
+                    uri.startsWith("spotify:playlist:") ||
+                            (uri.startsWith("spotify:user:") && uri.contains(":playlist:")) ->
+                        metadata.getPlaylistMetadata(uri, allowCached = true)
+                            ?.contents?.map { it.uri }
+                    uri.startsWith("spotify:artist:") ->
+                        metadata.getArtistMetadata(uri)?.tracks
+                    uri == "outify:liked" -> metadata.getLikedUris()
+                    else -> null
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return null
+        } ?: return null
+        return uris
+            .filter { it.startsWith("spotify:track:") || it.startsWith("spotify:episode:") }
+            .takeIf { it.isNotEmpty() }
+    }
 
     /** Reflects a lifecycle state published by [SpircController]. */
     fun onStateChanged(state: SpircState) {
@@ -287,13 +332,45 @@ class SpircWrapper @Inject constructor(
     }
 
     override fun setQueue(uris: Array<String>, playingTrackUri: String?): Boolean {
+        val snapshot = connectPlayback.snapshot.value
+        if (!playbackStateHolder.localPlaybackAllowed && snapshot?.isRemote == true) {
+            val queue = ConnectQueue(
+                previousTracks = emptyList(),
+                nextTracks = uris.map { queuedConnectTrack(it) },
+                queueRevision = snapshot.queueRevision,
+            )
+            val command = connectPlayback.capture(ConnectAction.SET_QUEUE, queue = queue)
+            return submitRemoteQueue(command)
+        }
         if (!requireReady("setQueue")) return false
-        // Remote queue editing is not implemented; it must not steal playback.
-        if (connectPlayback.snapshot.value?.let { it.isLocal || it.target.deviceId.isBlank() } != true) return false
+        if (snapshot?.let { it.isLocal || it.target.deviceId.isBlank() } != true) return false
 
         makeThisDeviceActive()
         startForegroundPlaybackService()
         return Spirc.setQueue(uris, playingTrackUri)
+    }
+
+    override fun setQueueTracks(
+        previousTracks: List<QueueTrackDto>,
+        nextTracks: List<QueueTrackDto>,
+        currentTrackUri: String?,
+    ): Boolean {
+        val snapshot = connectPlayback.snapshot.value
+        if (!playbackStateHolder.localPlaybackAllowed && snapshot?.isRemote == true) {
+            val queue = ConnectQueue(
+                previousTracks = previousTracks.map { it.toConnectProvidedTrack() },
+                nextTracks = nextTracks.map { it.toConnectProvidedTrack() },
+                queueRevision = snapshot.queueRevision,
+            )
+            val command = connectPlayback.capture(ConnectAction.SET_QUEUE, queue = queue)
+            return submitRemoteQueue(command)
+        }
+        if (!requireReady("setQueue")) return false
+        if (snapshot?.let { it.isLocal || it.target.deviceId.isBlank() } != true) return false
+
+        makeThisDeviceActive()
+        startForegroundPlaybackService()
+        return Spirc.setQueue(nextTracks.map { it.uri }.toTypedArray(), currentTrackUri)
     }
 
     @Synchronized
@@ -427,8 +504,21 @@ class SpircWrapper @Inject constructor(
      * @param spotifyUri valid form of URI, that will get loaded
      * @return `true` if loaded successfully
      */
-    override fun addToQueue(spotifyUri: String?): Boolean {
-        if (!playbackStateHolder.localPlaybackAllowed) return false
+    override suspend fun addToQueue(spotifyUri: String?): Boolean {
+        if (!playbackStateHolder.localPlaybackAllowed) {
+            val snapshot = connectPlayback.snapshot.value?.takeIf { it.isRemote }
+                ?: return false
+            if (!snapshot.canAddToQueue) return false
+            val uris = resolveQueueTrackUris(spotifyUri) ?: return false
+            for (uri in uris) {
+                val command = connectPlayback.capture(
+                    ConnectAction.ADD_TO_QUEUE,
+                    track = queuedConnectTrack(uri),
+                )
+                if (!submitRemoteQueue(command)) return false
+            }
+            return true
+        }
         if (!requireReady("addToQueue")) return false
 
         // TODO: cache in kotlin, so we can have faster UX
@@ -619,14 +709,31 @@ class SpircWrapper @Inject constructor(
     override suspend fun playNext(trackUri: String): Boolean {
         return try {
             withContext(Dispatchers.IO) {
-                val nextTracks: List<QueueTrackDto> = nextTracks()
+                val snapshot = connectPlayback.snapshot.value
+                if (!playbackStateHolder.localPlaybackAllowed && snapshot?.isRemote == true) {
+                    if (!snapshot.canSetQueue) return@withContext false
+                    val uris = resolveQueueTrackUris(trackUri) ?: return@withContext false
+                    val next = uris.map { queuedConnectTrack(it) } +
+                            snapshot.nextTracks.map { it.toConnectProvidedTrack() }
+                    val queue = ConnectQueue(
+                        previousTracks = snapshot.previousTracks.map {
+                            it.toConnectProvidedTrack()
+                        },
+                        nextTracks = next,
+                        queueRevision = snapshot.queueRevision,
+                    )
+                    val command = connectPlayback.capture(ConnectAction.SET_QUEUE, queue = queue)
+                    submitRemoteQueue(command)
+                } else {
+                    val nextTracks: List<QueueTrackDto> = nextTracks()
 
-                val nextUris = nextTracks.map { it.uri }
-                val newQueue = arrayOf(trackUri) + nextUris.toTypedArray()
+                    val nextUris = nextTracks.map { it.uri }
+                    val newQueue = arrayOf(trackUri) + nextUris.toTypedArray()
 
-                // Pass the track that is playing now, not the inserted one: play next only
-                // changes what comes after it, so the current track must keep playing.
-                setQueue(newQueue, playbackStateHolder.state.value.currentAudio?.uri)
+                    // Pass the track that is playing now, not the inserted one: play next only
+                    // changes what comes after it, so the current track must keep playing.
+                    setQueue(newQueue, playbackStateHolder.state.value.currentAudio?.uri)
+                }
             }
         } catch (_: Exception) {
             false

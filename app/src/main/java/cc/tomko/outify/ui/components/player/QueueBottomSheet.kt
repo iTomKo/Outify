@@ -517,6 +517,8 @@ fun SharedTransitionScope.QueueBottomSheet(
                                                     )
                                                 }
 
+                                                val currentEntryId =
+                                                    localTracks.getOrNull(currentTrackIndex)?.id
                                                 val playNextGesture = listOf(
                                                     SwipeGesture(
                                                         thresholdFraction = 0.25f,
@@ -527,12 +529,11 @@ fun SharedTransitionScope.QueueBottomSheet(
                                                             )
                                                         },
                                                         onTrigger = {
-                                                            val currentUri = currentTrack?.uri
                                                             val mutable =
                                                                 localTracks.toMutableList()
                                                             mutable.remove(item)
                                                             val currentIdx =
-                                                                mutable.indexOfFirst { it.audio.uri == currentUri }
+                                                                mutable.indexOfFirst { it.id == currentEntryId }
                                                             val insertAt =
                                                                 (currentIdx + 1).coerceIn(
                                                                     0,
@@ -540,7 +541,7 @@ fun SharedTransitionScope.QueueBottomSheet(
                                                                 )
                                                             mutable.add(insertAt, item)
                                                             val newCurrentIdx =
-                                                                mutable.indexOfFirst { it.audio.uri == currentUri }
+                                                                mutable.indexOfFirst { it.id == currentEntryId }
                                                                     .coerceAtLeast(0)
                                                             viewModel.setQueueEntries(
                                                                 mutable,
@@ -562,12 +563,11 @@ fun SharedTransitionScope.QueueBottomSheet(
                                                             )
                                                         },
                                                         onTrigger = {
-                                                            val currentUri = currentTrack?.uri
                                                             val mutable =
                                                                 localTracks.toMutableList()
                                                             mutable.remove(item)
                                                             val newCurrentIdx =
-                                                                mutable.indexOfFirst { it.audio.uri == currentUri }
+                                                                mutable.indexOfFirst { it.id == currentEntryId }
                                                                     .coerceAtLeast(0)
                                                             viewModel.setQueueEntries(
                                                                 mutable,

@@ -35,7 +35,16 @@ import kotlin.math.min
 /**
  * @param isQueue whether this entry was inserted by user manually (true) or if it's from context (false)
  */
-data class QueueEntry(val id: Long, val audio: PlayableAudio, val isQueue: Boolean)
+data class QueueEntry(
+    val id: Long,
+    val audio: PlayableAudio,
+    val isQueue: Boolean,
+    val dto: QueueTrackDto? = null,
+)
+
+private fun QueueEntry.toQueueTrackDto(): QueueTrackDto =
+    dto?.copy(uri = audio.uri, isQueue = isQueue)
+        ?: QueueTrackDto(uri = audio.uri, isQueue = isQueue)
 
 @HiltViewModel
 class QueueViewModel @Inject constructor(
@@ -305,13 +314,12 @@ class QueueViewModel @Inject constructor(
                     i < allPreviousUris.size -> {
                         val dto = allPreviousUris[i]
 
-                        // 5. Pass dto.isQueue down to QueueEntry
                         tracksByUri[dto.uri]?.let {
-                            add(QueueEntry(nextId(), it.toPlayableAudio(), dto.isQueue))
+                            add(QueueEntry(nextId(), it.toPlayableAudio(), dto.isQueue, dto))
                         }
 
                         episodesByUri[dto.uri]?.let {
-                            add(QueueEntry(nextId(), it.toPlayableAudio(), dto.isQueue))
+                            add(QueueEntry(nextId(), it.toPlayableAudio(), dto.isQueue, dto))
                         }
                     }
 
@@ -329,11 +337,11 @@ class QueueViewModel @Inject constructor(
                             val dto = allNextUris[nextIndex]
 
                             tracksByUri[dto.uri]?.let {
-                                add(QueueEntry(nextId(), it.toPlayableAudio(), dto.isQueue))
+                                add(QueueEntry(nextId(), it.toPlayableAudio(), dto.isQueue, dto))
                             }
 
                             episodesByUri[dto.uri]?.let {
-                                add(QueueEntry(nextId(), it.toPlayableAudio(), dto.isQueue))
+                                add(QueueEntry(nextId(), it.toPlayableAudio(), dto.isQueue, dto))
                             }
                         }
                     }
@@ -344,12 +352,12 @@ class QueueViewModel @Inject constructor(
 
     private suspend fun syncQueueToSpirc() = withContext(Dispatchers.IO) {
         val state = _queueState.value
+        val currentTrackUri = state.tracks.getOrNull(state.currentIndex)?.audio?.uri
 
-        // 6. Map the loaded tracks back into QueueTrackDtos so pagination retains the isQueue flag
-        val loadedPreviousUris =
-            state.tracks.take(state.currentIndex).map { QueueTrackDto(it.audio.uri, it.isQueue) }
+        val loadedPreviousUris = state.tracks.take(state.currentIndex)
+            .map { it.toQueueTrackDto() }
         val loadedNextUris = state.tracks.drop(state.currentIndex + 1)
-            .map { QueueTrackDto(it.audio.uri, it.isQueue) }
+            .map { it.toQueueTrackDto() }
 
         val newPreviousUris = unloadedPreviousHead + loadedPreviousUris
         val newNextUris = loadedNextUris + unloadedNextTail
@@ -359,8 +367,10 @@ class QueueViewModel @Inject constructor(
         allNextUris = newNextUris
 
         try {
-            // 7. Strip the DTO down to raw URIs for Spirc (assuming it still only takes Array<String>)
-            spirc.setQueue(newNextUris.map { it.uri }.toTypedArray(), currentTrackEntry?.audio?.uri)
+            val accepted = spirc.setQueueTracks(newPreviousUris, newNextUris, currentTrackUri)
+            if (!accepted) {
+                _queueState.update { it.copy(error = "Queue update was not accepted") }
+            }
         } catch (e: Exception) {
             _queueState.update { it.copy(error = e.message) }
         }
@@ -368,13 +378,22 @@ class QueueViewModel @Inject constructor(
 
     fun setQueueEntries(
         entries: List<QueueEntry>,
-        startIndex: Int = _queueState.value.currentIndex
+        startIndex: Int? = null
     ) {
         if (entries.isEmpty()) {
             _queueState.value = QueueState()
             return
         }
-        val safeIndex = startIndex.coerceIn(0, entries.size - 1)
+        val previousCurrent = _queueState.value.tracks
+            .getOrNull(_queueState.value.currentIndex)
+        val resolvedIndex = startIndex
+            ?: entries.indexOfFirst { it.id == previousCurrent?.id }
+                .takeIf { it >= 0 }
+            ?: playbackStateHolder.state.value.currentAudio?.uri?.let { uri ->
+                entries.indexOfFirst { it.audio.uri == uri }.takeIf { it >= 0 }
+            }
+            ?: _queueState.value.currentIndex
+        val safeIndex = resolvedIndex.coerceIn(0, entries.size - 1)
         _queueState.value = QueueState(
             tracks = entries,
             currentIndex = safeIndex,

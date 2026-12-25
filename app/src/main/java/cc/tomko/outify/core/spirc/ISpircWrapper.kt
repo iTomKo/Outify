@@ -10,8 +10,13 @@ interface ISpircWrapper {
     fun shuffle(enabled: Boolean): Boolean
     fun repeat(repeat: Boolean, repeatTrack: Boolean): Boolean
     fun shuffleLoad(uri: String? = null): Boolean
-    fun addToQueue(uri: String?): Boolean
+    suspend fun addToQueue(uri: String?): Boolean
     fun setQueue(uris: Array<String>, playingTrackUri: String? = null): Boolean
+    fun setQueueTracks(
+        previousTracks: List<QueueTrackDto>,
+        nextTracks: List<QueueTrackDto>,
+        currentTrackUri: String? = null,
+    ): Boolean
     fun activate(): Boolean
     fun transfer(): Boolean
     fun smartTransfer(): Boolean

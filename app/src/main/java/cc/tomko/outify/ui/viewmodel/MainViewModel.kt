@@ -115,7 +115,9 @@ class MainViewModel @Inject constructor(
         )
 
     fun addToQueue(uri: String) {
-        spirc.addToQueue(uri)
+        viewModelScope.launch(Dispatchers.IO) {
+            spirc.addToQueue(uri)
+        }
         val message = getApplication<Application>().getString(R.string.toast_added_to_queue)
         InAppNotificationController.show(
             message,

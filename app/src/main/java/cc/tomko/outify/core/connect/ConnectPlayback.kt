@@ -39,6 +39,8 @@ data class ConnectPlayback(
     val repeatTrack: Boolean,
     val volume: Int? = null,
     val allowed: List<String> = emptyList(),
+    val queueRevision: String = "",
+    val currentTrack: QueueTrackDto? = null,
     val previousTracks: List<QueueTrackDto> = emptyList(),
     val nextTracks: List<QueueTrackDto> = emptyList(),
 ) {
@@ -48,6 +50,8 @@ data class ConnectPlayback(
     val canShuffle: Boolean get() = ConnectAction.SET_SHUFFLING_CONTEXT in allowed
     val canRepeat: Boolean get() = ConnectAction.SET_REPEATING_CONTEXT in allowed &&
             ConnectAction.SET_REPEATING_TRACK in allowed
+    val canAddToQueue: Boolean get() = ConnectAction.ADD_TO_QUEUE in allowed
+    val canSetQueue: Boolean get() = ConnectAction.SET_QUEUE in allowed
 }
 
 @Serializable
@@ -57,10 +61,61 @@ data class ConnectPlay(
     val shuffle: Boolean? = null
 )
 
+@Serializable
+data class ConnectProvidedTrack(
+    val uri: String,
+    val uid: String = "",
+    val metadata: Map<String, String> = emptyMap(),
+    val provider: String = "",
+    val albumUri: String = "",
+    val artistUri: String = "",
+)
+
+@Serializable
+data class ConnectQueue(
+    val previousTracks: List<ConnectProvidedTrack> = emptyList(),
+    val nextTracks: List<ConnectProvidedTrack> = emptyList(),
+    val queueRevision: String,
+)
+
+internal fun isQueueTrackUri(uri: String): Boolean =
+    (uri.startsWith("spotify:track:") || uri.startsWith("spotify:episode:")) &&
+            uri.substringAfterLast(':').isNotBlank()
+
+internal const val MAX_CONNECT_QUEUE_TRACKS = 200
+
+/** Queued tracks are identified by metadata as well as provider on the receiving device. */
+fun queuedConnectTrack(uri: String): ConnectProvidedTrack = ConnectProvidedTrack(
+    uri = uri,
+    metadata = mapOf("is_queued" to "true"),
+    provider = "queue",
+)
+
+fun QueueTrackDto.toConnectProvidedTrack(): ConnectProvidedTrack {
+    val mergedMetadata = metadata.toMutableMap()
+    val queued = isQueue || provider == "queue" || mergedMetadata["is_queued"] == "true"
+    val resolvedProvider = if (queued) {
+        mergedMetadata["is_queued"] = "true"
+        "queue"
+    } else {
+        provider.ifBlank { "context" }
+    }
+    return ConnectProvidedTrack(
+        uri = uri,
+        uid = uid,
+        metadata = mergedMetadata,
+        provider = resolvedProvider,
+        albumUri = albumUri,
+        artistUri = artistUri,
+    )
+}
+
 object ConnectAction {
     const val SET_SHUFFLING_CONTEXT = "set_shuffling_context"
     const val SET_REPEATING_CONTEXT = "set_repeating_context"
     const val SET_REPEATING_TRACK = "set_repeating_track"
+    const val ADD_TO_QUEUE = "add_to_queue"
+    const val SET_QUEUE = "set_queue"
 
     fun isOption(action: String): Boolean = action == SET_SHUFFLING_CONTEXT ||
             action == SET_REPEATING_CONTEXT || action == SET_REPEATING_TRACK
@@ -72,6 +127,8 @@ data class ConnectCommand(
     val action: String,
     val value: Long? = null,
     val play: ConnectPlay? = null,
+    val track: ConnectProvidedTrack? = null,
+    val queue: ConnectQueue? = null,
 )
 
 sealed interface PlaybackRoute {
@@ -96,14 +153,40 @@ fun playbackRoute(
 fun remoteCommand(
     snapshot: ConnectPlayback?,
     action: String,
-    value: Long? = null
+    value: Long? = null,
+    track: ConnectProvidedTrack? = null,
+    queue: ConnectQueue? = null,
 ): ConnectCommand? {
     if (snapshot?.isRemote != true || action !in snapshot.allowed) return null
-    if (action == "play") return null // Requires a validated context, not a transport-only command.
-    if (action == "volume" && (value == null || value !in 0L..65535L)) return null
-    if (action == "seek_to" && (value == null || value !in 0L..snapshot.durationMs)) return null
-    if (ConnectAction.isOption(action) && value != 0L && value != 1L) return null
-    return ConnectCommand(snapshot.target, action, value)
+    return when (action) {
+        "play" -> null // Requires a validated context, not a transport-only command.
+        ConnectAction.ADD_TO_QUEUE -> {
+            val queuedTrack = track ?: return null
+            if (value != null || queue != null || !isQueueTrackUri(queuedTrack.uri)) return null
+            ConnectCommand(snapshot.target, action, track = queuedTrack)
+        }
+        ConnectAction.SET_QUEUE -> {
+            val payload = queue ?: return null
+            if (value != null || track != null) return null
+            if (payload.queueRevision.isBlank()
+                || payload.queueRevision != snapshot.queueRevision
+            ) return null
+            if (payload.previousTracks.size > MAX_CONNECT_QUEUE_TRACKS
+                || payload.nextTracks.size > MAX_CONNECT_QUEUE_TRACKS
+            ) return null
+            if (payload.previousTracks.any { !isQueueTrackUri(it.uri) }
+                || payload.nextTracks.any { !isQueueTrackUri(it.uri) }
+            ) return null
+            ConnectCommand(snapshot.target, action, queue = payload)
+        }
+        else -> {
+            if (track != null || queue != null) return null
+            if (action == "volume" && (value == null || value !in 0L..65535L)) return null
+            if (action == "seek_to" && (value == null || value !in 0L..snapshot.durationMs)) return null
+            if (ConnectAction.isOption(action) && value != 0L && value != 1L) return null
+            ConnectCommand(snapshot.target, action, value)
+        }
+    }
 }
 
 /** Track/context selection follows known ownership; it is never an implicit transfer. */

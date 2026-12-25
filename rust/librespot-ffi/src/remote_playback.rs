@@ -3,6 +3,7 @@ use crate::collection_session::CollectionSession;
 use librespot_connect::ConnectDevices;
 use librespot_core::Error;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -30,12 +31,51 @@ pub struct Command {
     pub action: String,
     pub value: Option<i64>,
     pub play: Option<Play>,
+    pub track: Option<QueueTrack>,
+    pub queue: Option<Queue>,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QueueTrack {
+    pub uri: String,
+    #[serde(default)]
+    pub uid: String,
+    #[serde(default)]
+    pub metadata: HashMap<String, String>,
+    #[serde(default)]
+    pub provider: String,
+    #[serde(default)]
+    pub album_uri: String,
+    #[serde(default)]
+    pub artist_uri: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Queue {
+    #[serde(default)]
+    pub previous_tracks: Vec<QueueTrack>,
+    #[serde(default)]
+    pub next_tracks: Vec<QueueTrack>,
+    #[serde(default)]
+    pub queue_revision: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct QueueEntry {
     uri: String,
     is_queue: bool,
+    #[serde(default)]
+    uid: String,
+    #[serde(default)]
+    provider: String,
+    #[serde(default)]
+    metadata: HashMap<String, String>,
+    #[serde(default)]
+    album_uri: String,
+    #[serde(default)]
+    artist_uri: String,
 }
 
 #[derive(Serialize)]
@@ -62,6 +102,8 @@ pub struct Snapshot {
     repeat_track: bool,
     volume: Option<u32>,
     allowed: Vec<&'static str>,
+    queue_revision: String,
+    current_track: Option<QueueEntry>,
     next_tracks: Vec<QueueEntry>,
     previous_tracks: Vec<QueueEntry>,
     index: ContextIndex,
@@ -73,6 +115,39 @@ fn track_key(roster: &ConnectDevices) -> String {
         .as_ref()
         .map(|p| format!("{}|{}|{}", p.playback_id, p.track.uid, p.track.uri))
         .unwrap_or_default()
+}
+
+fn queue_entry(track: &librespot_protocol::player::ProvidedTrack) -> QueueEntry {
+    let is_queue = track.provider == "queue"
+        || track
+            .metadata
+            .get("is_queued")
+            .is_some_and(|value| value == "true");
+    QueueEntry {
+        uri: track.uri.clone(),
+        is_queue,
+        uid: track.uid.clone(),
+        provider: track.provider.clone(),
+        metadata: track.metadata.clone(),
+        album_uri: track.album_uri.clone(),
+        artist_uri: track.artist_uri.clone(),
+    }
+}
+
+fn queue_entries(tracks: &[librespot_protocol::player::ProvidedTrack]) -> Vec<QueueEntry> {
+    tracks
+        .iter()
+        .filter(|t| !t.uri.is_empty())
+        // Internal delimiters and non-catalog items are not editable queue entries.
+        .filter(|t| {
+            t.metadata
+                .get("hidden")
+                .is_none_or(|value| value != "true")
+        })
+        .filter(|t| t.uri.starts_with("spotify:track:") || t.uri.starts_with("spotify:episode:"))
+        .take(100)
+        .map(queue_entry)
+        .collect()
 }
 
 fn is_set_action(action: &str) -> bool {
@@ -128,11 +203,16 @@ fn allowed(roster: &ConnectDevices, action: &str) -> bool {
             "set_shuffling_context" => &r.disallow_toggling_shuffle_reasons,
             "set_repeating_context" => &r.disallow_toggling_repeat_context_reasons,
             "set_repeating_track" => &r.disallow_toggling_repeat_track_reasons,
+            "add_to_queue" => &r.disallow_add_to_queue_reasons,
+            "set_queue" => &r.disallow_set_queue_reasons,
             _ => return false,
         };
         if !reasons.is_empty() {
             return false;
         }
+    }
+    if action == "set_queue" && p.queue_revision.is_empty() {
+        return false;
     }
     (!p.track.uri.is_empty() || action == "volume" || action == "play")
         && (action != "seek_to" || p.duration > 0)
@@ -204,30 +284,16 @@ pub fn snapshot(
             "set_shuffling_context",
             "set_repeating_context",
             "set_repeating_track",
+            "add_to_queue",
+            "set_queue",
         ]
         .into_iter()
         .filter(|a| allowed(roster, a))
         .collect(),
-        next_tracks: p
-            .next_tracks
-            .iter()
-            .filter(|t| !t.uri.is_empty())
-            .take(100)
-            .map(|t| QueueEntry {
-                uri: t.uri.clone(),
-                is_queue: t.provider == "queue",
-            })
-            .collect(),
-        previous_tracks: p
-            .prev_tracks
-            .iter()
-            .filter(|t| !t.uri.is_empty())
-            .take(100)
-            .map(|t| QueueEntry {
-                uri: t.uri.clone(),
-                is_queue: t.provider == "queue",
-            })
-            .collect(),
+        queue_revision: p.queue_revision.clone(),
+        current_track: (!p.track.uri.is_empty()).then(|| queue_entry(&p.track)),
+        next_tracks: queue_entries(&p.next_tracks),
+        previous_tracks: queue_entries(&p.prev_tracks),
         index: p
             .index
             .as_ref()
@@ -237,6 +303,27 @@ pub fn snapshot(
             })
             .unwrap_or(ContextIndex { page: 0, track: 0 }),
     }
+}
+
+const MAX_QUEUE_TRACKS: usize = 200;
+const MAX_QUEUE_TRACK_METADATA: usize = 64;
+
+fn validate_queue_track(track: &QueueTrack, username: &str) -> Result<(), Error> {
+    catalog_uri(&track.uri, username, true)?;
+    if track.metadata.len() > MAX_QUEUE_TRACK_METADATA {
+        return Err(Error::invalid_argument("Queue track metadata is too large"));
+    }
+    for value in [
+        &track.uid,
+        &track.provider,
+        &track.album_uri,
+        &track.artist_uri,
+    ] {
+        if value.len() > 2048 {
+            return Err(Error::invalid_argument("Queue track field is too long"));
+        }
+    }
+    Ok(())
 }
 
 pub fn validate(roster: &ConnectDevices, command: &Command, local: &str) -> Result<(), Error> {
@@ -279,6 +366,55 @@ pub fn validate(roster: &ConnectDevices, command: &Command, local: &str) -> Resu
         return Err(Error::invalid_argument(
             "Unexpected play context on transport command",
         ));
+    }
+    match command.action.as_str() {
+        "add_to_queue" => {
+            if command.value.is_some() || command.queue.is_some() {
+                return Err(Error::invalid_argument("Unexpected payload on add_to_queue"));
+            }
+            let track = command
+                .track
+                .as_ref()
+                .ok_or_else(|| Error::invalid_argument("Missing queue track"))?;
+            validate_queue_track(track, &command.target.session.account_id)?;
+        }
+        "set_queue" => {
+            if command.value.is_some() || command.track.is_some() {
+                return Err(Error::invalid_argument("Unexpected payload on set_queue"));
+            }
+            let queue = command
+                .queue
+                .as_ref()
+                .ok_or_else(|| Error::invalid_argument("Missing queue"))?;
+            let p = roster
+                .player_state
+                .as_ref()
+                .ok_or_else(|| Error::unavailable("Player state unavailable"))?;
+            if queue.queue_revision.is_empty() || queue.queue_revision != p.queue_revision {
+                return Err(Error::failed_precondition(
+                    "Queue changed; refresh before retrying",
+                ));
+            }
+            if queue.previous_tracks.len() > MAX_QUEUE_TRACKS
+                || queue.next_tracks.len() > MAX_QUEUE_TRACKS
+            {
+                return Err(Error::invalid_argument("Queue is too large"));
+            }
+            for track in queue
+                .previous_tracks
+                .iter()
+                .chain(queue.next_tracks.iter())
+            {
+                validate_queue_track(track, &command.target.session.account_id)?;
+            }
+        }
+        _ => {
+            if command.track.is_some() || command.queue.is_some() {
+                return Err(Error::invalid_argument(
+                    "Unexpected queue payload on transport command",
+                ));
+            }
+        }
     }
     if command.action == "seek_to" {
         if t.track_key.is_empty() || t.track_key != track_key(roster) {
@@ -376,6 +512,44 @@ fn play_payload(command: &Command) -> Result<serde_json::Value, Error> {
     }))
 }
 
+fn queue_track_payload(
+    track: &QueueTrack,
+    force_queued: bool,
+    username: &str,
+) -> Result<serde_json::Value, Error> {
+    let uri = catalog_uri(&track.uri, username, true)?;
+    let mut metadata = track.metadata.clone();
+    let queued = force_queued
+        || track.provider == "queue"
+        || metadata
+            .get("is_queued")
+            .is_some_and(|value| value == "true");
+    let provider = if queued {
+        metadata.insert("is_queued".to_owned(), "true".to_owned());
+        "queue"
+    } else if track.provider.is_empty() {
+        "context"
+    } else {
+        track.provider.as_str()
+    };
+    let mut payload = serde_json::Map::new();
+    payload.insert("uri".into(), serde_json::json!(uri));
+    if !track.uid.is_empty() {
+        payload.insert("uid".into(), serde_json::json!(track.uid));
+    }
+    if !metadata.is_empty() {
+        payload.insert("metadata".into(), serde_json::json!(metadata));
+    }
+    payload.insert("provider".into(), serde_json::json!(provider));
+    if !track.album_uri.is_empty() {
+        payload.insert("albumUri".into(), serde_json::json!(track.album_uri));
+    }
+    if !track.artist_uri.is_empty() {
+        payload.insert("artistUri".into(), serde_json::json!(track.artist_uri));
+    }
+    Ok(serde_json::Value::Object(payload))
+}
+
 pub fn wire(command: &Command, local: &str) -> Result<(http::Method, String, Vec<u8>), Error> {
     let target = crate::native_request::component(&command.target.device_id);
     let local = crate::native_request::component(local);
@@ -388,6 +562,46 @@ pub fn wire(command: &Command, local: &str) -> Result<(http::Method, String, Vec
     } else {
         let mut payload = if command.action == "play" {
             play_payload(command)?
+        } else if command.action == "add_to_queue" {
+            let track = command
+                .track
+                .as_ref()
+                .ok_or_else(|| Error::invalid_argument("Missing queue track"))?;
+            serde_json::json!({
+                "endpoint": "add_to_queue",
+                "track": queue_track_payload(
+                    track,
+                    true,
+                    &command.target.session.account_id,
+                )?,
+                "logging_params": {},
+            })
+        } else if command.action == "set_queue" {
+            let queue = command
+                .queue
+                .as_ref()
+                .ok_or_else(|| Error::invalid_argument("Missing queue"))?;
+            let next_tracks = queue
+                .next_tracks
+                .iter()
+                .map(|track| {
+                    queue_track_payload(track, false, &command.target.session.account_id)
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            let prev_tracks = queue
+                .previous_tracks
+                .iter()
+                .map(|track| {
+                    queue_track_payload(track, false, &command.target.session.account_id)
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            serde_json::json!({
+                "endpoint": "set_queue",
+                "next_tracks": next_tracks,
+                "prev_tracks": prev_tracks,
+                "queue_revision": queue.queue_revision,
+                "logging_params": {},
+            })
         } else {
             serde_json::json!({"endpoint": command.action})
         };
@@ -446,6 +660,7 @@ mod tests {
                 position_as_of_timestamp: 12000,
                 playback_speed: 1.0,
                 is_playing: true,
+                queue_revision: "rev-1".into(),
                 ..Default::default()
             }),
             ..Default::default()
@@ -469,6 +684,8 @@ mod tests {
                 action: "seek_to".into(),
                 value: Some(90000),
                 play: None,
+                track: None,
+                queue: None,
             },
         )
     }
@@ -849,6 +1066,280 @@ mod tests {
         }
         let (roster, command) =
             play_command(track, Some("spotify:album:6raEoLfzOskhSksjJIHjA3"), None);
+        assert!(validate(&roster, &command, "local").is_err());
+    }
+
+    fn queue_track(uri: &str, uid: &str, provider: &str, metadata: &[(&str, &str)]) -> QueueTrack {
+        QueueTrack {
+            uri: uri.into(),
+            uid: uid.into(),
+            metadata: metadata
+                .iter()
+                .map(|(key, value)| (key.to_string(), value.to_string()))
+                .collect(),
+            provider: provider.into(),
+            album_uri: String::new(),
+            artist_uri: String::new(),
+        }
+    }
+
+    #[test]
+    fn queue_snapshot_exposes_revision_tracks_and_capabilities() {
+        let (mut roster, _) = fixture();
+        roster.player_state.as_mut().unwrap().next_tracks = vec![
+            ProvidedTrack {
+                uri: "spotify:track:4cOdK2wGLETKBW3PvgPWqT".into(),
+                uid: "ctx-1".into(),
+                provider: "context".into(),
+                metadata: [("context_index".to_string(), "2".to_string())].into(),
+                album_uri: "spotify:album:6raEoLfzOskhSksjJIHjA3".into(),
+                artist_uri: "spotify:artist:6xBZgSMsnKVmaAxzWEwMSD".into(),
+                ..Default::default()
+            },
+            ProvidedTrack {
+                uri: "spotify:track:0VjIjW4GlUZAMYd2vXMi3b".into(),
+                uid: "q0".into(),
+                provider: "queue".into(),
+                metadata: [("is_queued".to_string(), "true".to_string())].into(),
+                ..Default::default()
+            },
+            ProvidedTrack {
+                uri: "spotify:delimiter".into(),
+                uid: "delimiter0".into(),
+                provider: "context".into(),
+                metadata: [("hidden".to_string(), "true".to_string())].into(),
+                ..Default::default()
+            },
+            ProvidedTrack {
+                uri: "spotify:local:artist:album:title:1".into(),
+                uid: "local".into(),
+                provider: "context".into(),
+                ..Default::default()
+            },
+        ];
+        let snap = snapshot(
+            &roster,
+            "local".into(),
+            CollectionSession {
+                account_id: "account".into(),
+                session_id: "login".into(),
+            },
+            7,
+            10000,
+            0,
+        );
+        assert_eq!(snap.queue_revision, "rev-1");
+        assert!(snap.allowed.contains(&"add_to_queue"));
+        assert!(snap.allowed.contains(&"set_queue"));
+        assert_eq!(snap.current_track.as_ref().unwrap().uri, "spotify:track:abc");
+        assert_eq!(snap.next_tracks.len(), 2);
+        assert!(!snap.next_tracks[0].is_queue);
+        assert_eq!(snap.next_tracks[0].uid, "ctx-1");
+        assert_eq!(snap.next_tracks[0].provider, "context");
+        assert_eq!(snap.next_tracks[0].metadata["context_index"], "2");
+        assert_eq!(
+            snap.next_tracks[0].album_uri,
+            "spotify:album:6raEoLfzOskhSksjJIHjA3"
+        );
+        assert_eq!(
+            snap.next_tracks[0].artist_uri,
+            "spotify:artist:6xBZgSMsnKVmaAxzWEwMSD"
+        );
+        assert!(snap.next_tracks[1].is_queue);
+        assert_eq!(snap.next_tracks[1].uid, "q0");
+        assert_eq!(snap.next_tracks[1].metadata["is_queued"], "true");
+    }
+
+    #[test]
+    fn queue_capabilities_respect_set_and_add_restrictions() {
+        let (mut roster, _) = fixture();
+        roster
+            .player_state
+            .as_mut()
+            .unwrap()
+            .restrictions
+            .mut_or_insert_default()
+            .disallow_add_to_queue_reasons
+            .push("ad".into());
+        let restricted = allowed_actions(&roster);
+        assert!(!restricted.contains(&"add_to_queue"));
+        assert!(restricted.contains(&"set_queue"));
+
+        roster
+            .player_state
+            .as_mut()
+            .unwrap()
+            .context_restrictions
+            .mut_or_insert_default()
+            .disallow_set_queue_reasons
+            .push("ad".into());
+        let restricted = allowed_actions(&roster);
+        assert!(!restricted.contains(&"set_queue"));
+    }
+
+    #[test]
+    fn add_to_queue_wires_a_queued_provided_track_and_validates_uri() {
+        let (roster, mut command) = fixture();
+        command.action = "add_to_queue".into();
+        command.value = None;
+        command.track = Some(queue_track(
+            "spotify:track:4cOdK2wGLETKBW3PvgPWqT",
+            "",
+            "queue",
+            &[("is_queued", "true")],
+        ));
+        assert!(validate(&roster, &command, "local").is_ok());
+        let (method, endpoint, body) = wire(&command, "local").unwrap();
+        assert_eq!(method, http::Method::POST);
+        assert_eq!(
+            endpoint,
+            "/connect-state/v1/player/command/from/local/to/speaker"
+        );
+        let payload: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(payload["command"]["endpoint"], "add_to_queue");
+        assert_eq!(
+            payload["command"]["track"]["uri"],
+            "spotify:track:4cOdK2wGLETKBW3PvgPWqT"
+        );
+        assert_eq!(payload["command"]["track"]["metadata"]["is_queued"], "true");
+        assert_eq!(payload["command"]["track"]["provider"], "queue");
+        assert_eq!(payload["command"]["logging_params"], serde_json::json!({}));
+        let decoded: librespot_core::dealer::protocol::Command =
+            serde_json::from_value(payload["command"].clone()).unwrap();
+        match decoded {
+            librespot_core::dealer::protocol::Command::AddToQueue(decoded) => {
+                assert_eq!(decoded.track.uri, "spotify:track:4cOdK2wGLETKBW3PvgPWqT");
+                assert_eq!(
+                    decoded.track.metadata.get("is_queued").map(String::as_str),
+                    Some("true")
+                );
+            }
+            other => panic!("unexpected command: {other}"),
+        }
+
+        for invalid in [
+            "",
+            "spotify:album:6raEoLfzOskhSksjJIHjA3",
+            "spotify:playlist:6raEoLfzOskhSksjJIHjA3",
+            "outify:liked",
+            "https://example.com/track",
+        ] {
+            command.track.as_mut().unwrap().uri = invalid.into();
+            assert!(validate(&roster, &command, "local").is_err(), "{invalid}");
+        }
+        command.track = None;
+        assert!(validate(&roster, &command, "local").is_err());
+    }
+
+    #[test]
+    fn set_queue_round_trips_tracks_and_requires_current_revision() {
+        let (roster, mut command) = fixture();
+        command.action = "set_queue".into();
+        command.value = None;
+        let queued = queue_track(
+            "spotify:episode:4cOdK2wGLETKBW3PvgPWqT",
+            "q7",
+            "queue",
+            &[("is_queued", "true")],
+        );
+        let mut context = queue_track(
+            "spotify:track:0VjIjW4GlUZAMYd2vXMi3b",
+            "ctx-2",
+            "context",
+            &[("context_index", "3")],
+        );
+        context.album_uri = "spotify:album:6raEoLfzOskhSksjJIHjA3".into();
+        context.artist_uri = "spotify:artist:6xBZgSMsnKVmaAxzWEwMSD".into();
+        command.queue = Some(Queue {
+            previous_tracks: vec![context.clone()],
+            next_tracks: vec![queued.clone(), context.clone()],
+            queue_revision: "rev-1".into(),
+        });
+        assert!(validate(&roster, &command, "local").is_ok());
+        let (method, endpoint, body) = wire(&command, "local").unwrap();
+        assert_eq!(method, http::Method::POST);
+        assert_eq!(
+            endpoint,
+            "/connect-state/v1/player/command/from/local/to/speaker"
+        );
+        let payload: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(payload["command"]["endpoint"], "set_queue");
+        assert_eq!(payload["command"]["queue_revision"], "rev-1");
+        assert_eq!(payload["command"]["logging_params"], serde_json::json!({}));
+        assert_eq!(payload["command"]["next_tracks"][0]["uri"], queued.uri);
+        assert_eq!(payload["command"]["next_tracks"][0]["uid"], "q7");
+        assert_eq!(
+            payload["command"]["next_tracks"][0]["metadata"]["is_queued"],
+            "true"
+        );
+        assert_eq!(payload["command"]["next_tracks"][0]["provider"], "queue");
+        assert_eq!(payload["command"]["next_tracks"][1]["uid"], "ctx-2");
+        assert_eq!(
+            payload["command"]["next_tracks"][1]["metadata"]["context_index"],
+            "3"
+        );
+        assert_eq!(payload["command"]["next_tracks"][1]["provider"], "context");
+        assert_eq!(
+            payload["command"]["next_tracks"][1]["albumUri"],
+            context.album_uri
+        );
+        assert_eq!(
+            payload["command"]["next_tracks"][1]["artistUri"],
+            context.artist_uri
+        );
+        assert_eq!(payload["command"]["prev_tracks"].as_array().unwrap().len(), 1);
+
+        let decoded: librespot_core::dealer::protocol::Command =
+            serde_json::from_value(payload["command"].clone()).unwrap();
+        match decoded {
+            librespot_core::dealer::protocol::Command::SetQueue(decoded) => {
+                assert_eq!(decoded.queue_revision, "rev-1");
+                assert_eq!(decoded.next_tracks.len(), 2);
+                assert_eq!(decoded.prev_tracks.len(), 1);
+                assert_eq!(decoded.next_tracks[0].uid, "q7");
+                assert_eq!(decoded.next_tracks[1].metadata["context_index"], "3");
+                assert_eq!(
+                    decoded.next_tracks[1].album_uri,
+                    "spotify:album:6raEoLfzOskhSksjJIHjA3"
+                );
+            }
+            other => panic!("unexpected command: {other}"),
+        }
+
+        command.queue.as_mut().unwrap().queue_revision = "rev-0".into();
+        assert!(validate(&roster, &command, "local").is_err());
+        command.queue.as_mut().unwrap().queue_revision = "".into();
+        assert!(validate(&roster, &command, "local").is_err());
+        command.queue.as_mut().unwrap().queue_revision = "rev-1".into();
+        command.track = Some(queued.clone());
+        assert!(validate(&roster, &command, "local").is_err());
+        command.track = None;
+        command.queue.as_mut().unwrap().next_tracks[0].uri =
+            "spotify:album:6raEoLfzOskhSksjJIHjA3".into();
+        assert!(validate(&roster, &command, "local").is_err());
+        command.queue = None;
+        assert!(validate(&roster, &command, "local").is_err());
+    }
+
+    #[test]
+    fn queue_commands_are_rejected_when_restricted() {
+        let (mut roster, mut command) = fixture();
+        command.action = "add_to_queue".into();
+        command.value = None;
+        command.track = Some(queue_track(
+            "spotify:track:4cOdK2wGLETKBW3PvgPWqT",
+            "",
+            "queue",
+            &[("is_queued", "true")],
+        ));
+        roster
+            .player_state
+            .as_mut()
+            .unwrap()
+            .restrictions
+            .mut_or_insert_default()
+            .disallow_add_to_queue_reasons
+            .push("ad".into());
         assert!(validate(&roster, &command, "local").is_err());
     }
 
